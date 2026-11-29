@@ -49,7 +49,7 @@ for name, body, offset in fv.declarations(code):
 holes = []
 for m in DEF_RE.finditer(code):
     name = m.group("name")
-    if name in conjectures:
+    if name in conjectures or "private" in m.group("mods").split():
         continue
     end = fv.statement_end(code, m.end())
     if end is None:
@@ -62,7 +62,7 @@ for m in DEF_RE.finditer(code):
 items.sort(key=lambda item: item[0])
 theorems = [item[2] for item in items if item[1] == "theorem"]
 last = module.rsplit(".", 1)[-1] + ("Broken" if break_it else "")
-lines = ["import Mathlib", *[f"import {m}" for m in fv.IMPORT_RE.findall(code) if m != "Mathlib"], ""]
+lines = [*[f"import {m}" for m in fv.IMPORT_RE.findall(code)], ""]
 for item in items:
     offset, kind, full = item[0], item[1], item[2]
     short = item[4].rsplit(".", 1)[-1]
