@@ -34,11 +34,11 @@ jobs:
           mkdir -p out
           for spec in "LeanFrontier.Combinatorics.CliqueCoclique" "LeanFrontier.Algebra.LinearRecurrence.InhomogeneousGreen" "LeanFrontier.Combinatorics.CliqueCoclique --break"; do
             set -- $spec; last="${1##*.}"; [ -n "$2" ] && last="${last}Broken"
-            python3 probe/make_challenge.py . $spec
+            python3 probe/make_challenge.py . $spec || { echo "challenge generation failed for $spec"; continue; }
             echo "::group::challenge $last"; cat "Challenge/$last.lean"; echo "::endgroup::"
             cp "comparator-$last.json" comparator.json
             s=$(date +%s)
-            /usr/bin/time -v lake comparator --json > "out/$last.json" 2> "out/$last.err"; code=$?
+            code=0; /usr/bin/time -v lake comparator --json > "out/$last.json" 2> "out/$last.err" || code=$?
             echo "$last exit $code in $(( $(date +%s) - s ))s"
             grep -E "Maximum resident|Elapsed" "out/$last.err" || true
             python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))["report"]; print({k:(v.get("judgement") if isinstance(v,dict) else v) for k,v in r.items()}); print(json.dumps(r.get("compare_statements"))[:800])' "out/$last.json" || tail -c 1500 "out/$last.err"
