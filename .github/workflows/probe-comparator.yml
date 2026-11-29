@@ -20,7 +20,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap time
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           bwrap --ro-bind / / true && echo "bubblewrap works"
-      - name: Pin v4.37.0-rc1, fetch the cache, build the three modules
+      - name: Pin v4.37.0-rc1, fetch the cache, build the corpus
         run: |
           python3 tools/update_mathlib_release.py --mathlib-revision v4.37.0-rc1 --lean-toolchain leanprover/lean4:v4.37.0-rc1
           curl --fail --silent --show-error --location --retry 5 https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
@@ -28,21 +28,62 @@ jobs:
           export PATH="$HOME/.elan/bin:$PATH"
           printf '\n[[lean_lib]]\nname = "Challenge"\nglobs = ["Challenge.+"]\n' >> lakefile.toml
           lake update && lake exe cache get
-          lake build LeanFrontier.Combinatorics.CliqueCoclique LeanFrontier.Algebra.LinearRecurrence.InhomogeneousGreen
-      - name: Comparator on three challenges
+          /usr/bin/time -v lake build LeanFrontier 2> build.time > build.log || { tail -40 build.log; exit 1; }
+          grep -E "Elapsed|Maximum resident" build.time
+      - name: Comparator on every module with declared entrypoints
         run: |
           mkdir -p out
-          for spec in "LeanFrontier.Combinatorics.CliqueCoclique" "LeanFrontier.Algebra.LinearRecurrence.InhomogeneousGreen" "LeanFrontier.Combinatorics.CliqueCoclique --break"; do
-            set -- $spec; last="${1##*.}"; [ -n "$2" ] && last="${last}Broken"
-            python3 probe/make_challenge.py . $spec || { echo "challenge generation failed for $spec"; continue; }
-            echo "::group::challenge $last"; cat "Challenge/$last.lean"; echo "::endgroup::"
+          python3 probe/make_challenge.py . LeanFrontier.Combinatorics.CliqueCoclique --break > out/control.meta
+          python3 - <<'PY' > modules.txt
+          import sys
+          sys.path.insert(0, "tools")
+          from pathlib import Path
+          import frontier_validate as fv
+          from screen_statements import declared_entrypoints
+          claims = declared_entrypoints(Path("."))
+          for p in sorted(Path("LeanFrontier").rglob("*.lean")):
+              if any(n in claims for n in fv.statement_goals(p)):
+                  print(str(p.with_suffix("")).replace("/", "."))
+          PY
+          wc -l < modules.txt
+          : > out/results.jsonl
+          for m in $(cat modules.txt) control; do
+            if [ "$m" = control ]; then meta="$(cat out/control.meta)"; else meta="$(python3 probe/make_challenge.py . "$m" 2>out/gen.err)" || { echo "{\"module\": \"$m\", \"generator\": \"failed\"}" >> out/results.jsonl; continue; }; fi
+            last="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["last"])' "$meta")"
             cp "comparator-$last.json" comparator.json
-            s=$(date +%s)
-            code=0; /usr/bin/time -v lake comparator --json > "out/$last.json" 2> "out/$last.err" || code=$?
-            echo "$last exit $code in $(( $(date +%s) - s ))s"
-            grep -E "Maximum resident|Elapsed" "out/$last.err" || true
-            python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))["report"]; print({k:(v.get("judgement") if isinstance(v,dict) else v) for k,v in r.items()}); print(json.dumps(r.get("compare_statements"))[:800])' "out/$last.json" || tail -c 1500 "out/$last.err"
+            s=$(date +%s); code=0
+            /usr/bin/time -v lake comparator --json > "out/$last.json" 2> "out/$last.err" || code=$?
+            python3 - "$meta" "out/$last.json" "out/$last.err" "$code" "$(( $(date +%s) - s ))" <<'PY' >> out/results.jsonl
+          import json, re, sys
+          meta = json.loads(sys.argv[1]); meta["exit"] = int(sys.argv[4]); meta["seconds"] = int(sys.argv[5])
+          err = open(sys.argv[3]).read()
+          rss = re.search(r"Maximum resident set size \(kbytes\): (\d+)", err)
+          meta["max_rss_mb"] = int(rss.group(1)) // 1024 if rss else None
+          try:
+              report = json.load(open(sys.argv[2]))["report"]
+              meta["steps"] = {k: v.get("judgement") for k, v in report.items() if isinstance(v, dict) and "judgement" in v}
+              failed = [k for k, v in meta["steps"].items() if v == "failure"]
+              meta["first_failure"] = failed[0] if failed else None
+              if failed:
+                  out = report[failed[0]].get("output", {})
+                  meta["message"] = json.dumps(out)[:600]
+          except Exception as error:
+              meta["steps"] = None; meta["message"] = (str(error) + " | " + err[-400:])[:600]
+          print(json.dumps(meta))
+          PY
+            tail -1 out/results.jsonl | cut -c1-300
           done
+          python3 - <<'PY'
+          import json, collections
+          rows = [json.loads(l) for l in open("out/results.jsonl")]
+          c = collections.Counter((r.get("exit"), r.get("first_failure")) for r in rows)
+          print("verdicts:", dict(c))
+          print("modules:", len(rows), "theorems:", sum(r.get("theorems", 0) for r in rows if r.get("exit") is not None),
+                "accepted theorems:", sum(r.get("theorems", 0) for r in rows if r.get("exit") == 0))
+          secs = sorted(r["seconds"] for r in rows if "seconds" in r)
+          print("seconds: total", sum(secs), "median", secs[len(secs)//2], "max", secs[-1])
+          print("max rss MB:", max((r.get("max_rss_mb") or 0) for r in rows))
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:
