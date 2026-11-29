@@ -207,8 +207,11 @@ targets:
 
 ### A. Sensitive dependence and a Devaney package for the tent and logistic maps
 
-**Status:** topological transitivity and dense periodic points are accepted for both maps;
-Mathlib has `Dynamics.Transitive` but no sensitivity notion.
+**Status (29 November):** step 2 is accepted. `LeanFrontier.Dynamics.SensitiveDependence`
+defines `HasSensitiveDependence` and proves Banks' theorem in general
+(`sensitiveDependence_of_transitive_dense_periodic`). No module applies it yet: step 3, the tent
+and logistic maps and a stated Devaney package, is the open part. Transitivity and dense periodic
+points are accepted for both maps.
 
 **Primary parents:** `LeanFrontier.Dynamics.LogisticTransitivity` and the periodic-density
 module; `LeanFrontier.Dynamics.LogisticConjugacy`.
@@ -240,7 +243,9 @@ maps, and turns the two accepted properties into a third without a map-specific 
 
 ### B. Stern-Brocot convergents, the determinant identity, and one recursion
 
-**Status:** coefficients are connected (`genContFract_pair`); convergents are not.
+**Status (29 November):** item 3 is accepted (`SternBrocot.QuotientRunBridge`), and so is the depth
+formula built on it (`SternBrocot.ContinuedFractionDepth`). Items 1–2 are open: coefficients are
+connected (`genContFract_pair`); convergents are not.
 
 **Primary parents:** `LeanFrontier.NumberTheory.SternBrocot.ContinuedFraction`,
 `QuotientSequence`, `RunEncoding`, `Intervals`; `LeanFrontier.NumberTheory.Mediant`;
@@ -316,6 +321,49 @@ tangency are accepted, in separate modules.
 configuration in step 1, not through the shared name.
 
 **Priority:** B+; high representation risk.
+
+---
+
+### E. Vertex-transitive graphs: one predicate, and consumers for the three accepted theorems
+
+**Status:** three modules were accepted on 23 November 2026, from a new contributor. Each states
+vertex-transitivity as its own hypothesis, `∀ u v, ∃ e : G ≃g G, e u = v`. None imports another,
+and nothing in the corpus applies them to a concrete graph.
+- `Combinatorics.CliqueCoclique`: clique size times independence number is at most the number of
+  vertices.
+- `Combinatorics.VertexTransitiveConnectivity`: deleting a vertex keeps a connected graph connected.
+- `Combinatorics.NoHomomorphism`: the Albertson–Collins no-homomorphism lemma.
+
+**Primary parents:** the three modules above. In Mathlib: `SimpleGraph.mulCayley`
+(`Combinatorics/SimpleGraph/Cayley.lean`), `circulantGraph` and `cycleGraph`, `IsRegularOfDegree`,
+`indepNum` and `cliqueNum`. Mathlib has no vertex-transitivity notion and no automorphism lemma for
+Cayley graphs.
+
+**Mathematical target:**
+
+1. Name the predicate once (for example `IsVertexTransitive G`, unfolding to the hypothesis the
+   three modules use), with a lemma restating each accepted theorem through it. It must not be a
+   second, different definition: the restatements are the check.
+2. Cayley graphs of a group are vertex-transitive: left multiplication is an automorphism of
+   `mulCayley s`. Then circulant and cycle graphs are, via Mathlib's `cycleGraph_eq_circulantGraph`.
+3. Consume the accepted theorems on those graphs:
+   - the independence number of the odd cycle, `indepNum (cycleGraph (2k+1)) = k`, with its clique
+     number, against the clique–coclique bound;
+   - the no-homomorphism lemma then gives that there is no homomorphism from `C_{2k+1}` to
+     `C_{2m+1}` when `k < m`, a classical consequence that needs only the independence numbers.
+4. As a small, self-contained piece: a finite vertex-transitive graph is regular.
+
+**Adversarial checks required:**
+
+- `mulCayley` connects `u` and `u * a` for `a ∈ s`, right multiplication, so the automorphisms
+  are left multiplications. Check the side before stating anything.
+- `cycleGraph n` is degenerate for `n ≤ 2`; state the range.
+- The no-homomorphism consequence must go through the accepted lemma, not a direct counting
+  proof that bypasses it: it is the consumer that makes the module part of the corpus.
+- Search the pinned Mathlib again for `indepNum` of cycles and for any transitivity notion before
+  introducing one.
+
+**Priority:** A for 1–3, since they turn three isolated modules into a cluster; item 4 is small.
 
 ## 4. Conditional / research-only directions
 
@@ -425,6 +473,12 @@ describes the planning process; it is not a receiver-validated mathematical clai
 
 This refresh was prepared on 9 October 2026 against accepted LeanFrontier revision
 `d1e5c4c7c29e6dddaf260d9f3d03e1a360fb6a91` (110 modules), with the pinned dependency policy Mathlib `v4.34.1`.
+
+**Update, 29 November 2026** (125 modules, Mathlib `v4.36.0`):
+- The statuses of A and B are brought up to date.
+- Direction E is added, for the three graph-theory modules accepted on 23 November.
+- C and D are unchanged and still open.
+- Direction E's Mathlib notes were checked against `v4.35.0`; re-check them before acting.
 
 It was written by Claude (Claude Code, Anthropic) acting as maintainer, after the human operator
 approved "refresh the roadmap" as a backlog item without prescribing directions. The previous
