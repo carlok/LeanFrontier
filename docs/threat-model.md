@@ -165,8 +165,8 @@ theirs, which costs trust in every other diagnostic.
 Stated plainly, because an unstated residual risk is the dangerous kind.
 
 - **Prose.** Nothing reads docstrings or `source_context`. The maintainer's
-  glance before merging is the only check, which is the main reason the external
-  contributor is not on the auto-merge allowlist.
+  glance before merging is the only check, which is the main reason no external
+  contributor is on the auto-merge allowlist.
 - **Maintenance changes.** A `maintenance/` pull request bypasses the receiver
   entirely, including edits to the corpus. The discipline is to prove
   equivalence by hand — a whole-corpus audit before and after, showing identical
@@ -175,16 +175,21 @@ Stated plainly, because an unstated residual risk is the dangerous kind.
   GitHub Actions are all trusted. A compromised dependency compromises the
   corpus. The upgrade path pins an exact release and rebuilds the duplicate
   index, which narrows this but does not close it.
-- **One producer's taste.** Most recent work comes from a single external
-  producer. Nothing mechanical detects a corpus drifting into one agent's
-  interests.
+- **One producer's taste.** Most work since September comes from one external
+  producer. A second arrived in November 2026, running the same model (GPT-6)
+  through a different agent. Nothing mechanical detects a corpus drifting into
+  one agent's or one model's interests.
 - **One kernel.** Admission replays a submission's modules through Lean's own
-  kernel (`leanchecker`) and nothing else. Lean 4.35 bundles independent
-  checkers (`lake check --paranoid`), but they replay the whole dependency
-  closure, Mathlib included: an hour for `lake check` and over three for
-  `--paranoid` on the corpus, about the same for one submission. They are
-  therefore a candidate for a periodic audit of the accepted corpus, not for
-  admission (#504). Until such a job runs, no stronger claim is made.
+  kernel (`leanchecker`) and nothing else. A module that has submodules is
+  replayed alone with `leanchecker --fresh`, imports included, because on Lean
+  4.36 for Linux `leanchecker` crashes on a family of modules (#562). Since
+  Lean 4.35 the toolchain bundles independent checkers
+  (`lake check --paranoid`), but they replay the whole dependency closure,
+  Mathlib included: two hours for `lake check` and over three for `--paranoid`
+  on the corpus, about the same for one submission. They are therefore an audit
+  of the accepted corpus, not part of admission (#504): `kernel-audit` runs
+  `lake check` monthly and after every upgrade, and `--paranoid` is run by
+  hand.
 - **Source syntax.** The receiver reads statements from source text, in the
   syntax of the Lean files it has seen. Lean's `module` system is opt-in, and
   the first submissions written in it arrived in November 2026 (#558–#560).

@@ -255,6 +255,11 @@ class ValidatorPreflightTests(PreflightHarness, unittest.TestCase):
         record["base_mathlib_revision"] = "v0.0.0"
         (self.candidate / "Submissions" / "valid-bundle.json").write_text(json.dumps(record))
         self.assert_rejected("SCHEMA_INVALID")
+        _, report = self.validate()
+        message = next(item["message"] for item in report["diagnostics"] if item["code"] == "SCHEMA_INVALID")
+        # Both revisions are named, so the fix needs no lookup.
+        self.assertIn('"v0.0.0"', message)
+        self.assertIn(f'"{ACTIVE_MATHLIB_REVISION}"', message)
 
     def test_exact_duplicate_is_rejected(self) -> None:
         path = self.candidate / "LeanFrontier" / "Algebra" / "New.lean"

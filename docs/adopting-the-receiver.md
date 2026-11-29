@@ -75,15 +75,19 @@ Each of these cost a day or more. None is about proofs.
    to be the one that failed.
 3. **`leanchecker <Module>` checks every module whose name starts with
    `<Module>`, in parallel.** A module that is also a folder's name is checked
-   with all its children, and memory scales with them. Give the container room,
-   or check each module exactly once.
+   with all its children, and memory scales with them. On Lean 4.36 for Linux
+   it also segfaults whenever more than one module matches. `leanchecker
+   --fresh <Module>` checks exactly one module, replaying its imports too, at
+   about two and a half minutes each; `kernel_recheck_command` uses it only for
+   modules with submodules (#562).
 4. **A silent failure is usually a kill.** Report the exit status; SIGKILL in a
    memory-limited container means memory.
 5. **`gh pr checks` exits 1 when a check has failed.** Under `pipefail`,
    `gh pr checks | grep -q fail` therefore never matches. Capture the output,
    then search it.
 6. **App installation tokens last an hour** and cannot be renewed inside a
-   step. Long waits must stop and say what is left.
+   step. Long waits must stop and say what is left, and a job that pushes after
+   a long audit mints a second token for the push (#563).
 7. **An App without `workflows` permission cannot push workflow files.** Keep
    it that way; it only means a maintainer updates fork branches by hand after
    a workflow change lands.
@@ -93,3 +97,11 @@ Each of these cost a day or more. None is about proofs.
 9. **Anything countable will be aimed at.** Publish a measure that cannot be
    gamed cheaply beside the one that can: statements that mention earlier work,
    not only imports of it.
+10. **Contributors write new syntax before you do.** The first files in Lean's
+    `module` system (`public import`, `public section`) arrived unannounced;
+    every tool that reads source text has to accept them (#565), or imports and
+    edges disappear without an error.
+11. **Dependency bots are not submissions.** A Dependabot pull request changes
+    trusted files, so the receiver rejects it. Route `dependabot/` branches
+    opened by `dependabot[bot]` to the maintenance check (#555), and merge them
+    by hand.

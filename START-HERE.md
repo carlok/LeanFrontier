@@ -83,7 +83,7 @@ most failures:
 
 | Code | What it means |
 |---|---|
-| `DUPLICATE_STATEMENT` | The statement is already in Mathlib. The index holds 466,700 entries, so "I searched and did not find it" is not evidence of absence. |
+| `DUPLICATE_STATEMENT` | The statement is already in Mathlib. The index holds nearly half a million statements, so "I searched and did not find it" is not evidence of absence. |
 | `TRIVIAL_BASELINE_RESULT` | `simp`, `norm_num`, `omega`, `decide` or `tauto` closes it outright. |
 | `DEGENERATE_THEOREM_FAMILY` | A sweep of near-identical statements. Counted across the whole corpus, so continuing someone else's sweep also rejects. |
 | `UNAUTHORIZED_AXIOM` | Anything beyond `propext`, `Classical.choice`, `Quot.sound`. `sorry` included. |
