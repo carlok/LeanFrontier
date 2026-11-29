@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="LeanFrontier Field Note 30: v0.4.0 and corpus-v3 on Mathlib v4.36, and a first check, with Lean's new comparator, that the receiver reads the theorems the kernel accepted.">
+    <title>Field Note 30 — LeanFrontier</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../assets/site.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="wordmark" href="../" aria-label="LeanFrontier home" translate="no">LeanFrontier</a>
+      <nav aria-label="Primary navigation">
+        <a href="../">Project</a>
+        <a href="../catalogue/">Catalogue</a>
+        <a href="./">Field Notes</a>
+        <a class="nav-github" href="https://github.com/carlok/LeanFrontier">View on GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main id="main">
+      <article class="note">
+        <header class="note-header">
+          <p class="eyebrow">29 November 2026 · Field Note 30</p>
+          <h1>Checking the Reader.</h1>
+          <p class="hero-copy">A library and a data release on Mathlib v4.36. And a first answer to a question the receiver could not ask itself: is the statement it reads from the source the theorem the kernel accepted?</p>
+        </header>
+
+        <section>
+          <h2>v0.4.0 and corpus-v3</h2>
+          <p>Both were tagged on the same commit. The library has 125 modules, fifteen more than v0.3.0, from two outside contributors. A fresh project depending on it fetched Mathlib's cache, built, and checked entrypoints from the first accepted submission to the newest.</p>
+          <p>The dataset is the first with records on both sides of the October probe fix (Note 24). The 110 records accepted before it carry the old probe's outcomes, which stated each goal out of context. The 15 since were probed in their own namespaces and imports: 33 entrypoints were stated as written and not closed by any bounded tactic, and 8 could not be stated from the baseline. All 8 name a definition from their own module, which the probe deliberately cannot see.</p>
+        </section>
+
+        <section>
+          <h2>The question the screen could not answer</h2>
+          <p>The receiver reads each claimed statement from source text, and four silent misreadings in October came from that. The statement screen added since then states every accepted entrypoint again in the receiver's context, so a reading that no longer elaborates is caught. It cannot tell a reading that elaborates to something slightly different from the accepted theorem.</p>
+          <p>Lean 4.37 ships a tool for exactly that comparison. <code>lake comparator</code> takes a challenge file of statements with <code>sorry</code> proofs, and definitions left as <code>sorry</code> holes, and checks inside Lean that each named theorem of a solution proves exactly the challenge's statement. On the release candidate, in its sandbox, it was run over the whole corpus with challenges generated from the receiver's own reading.</p>
+          <ul>
+            <li>Comparator accepted 107 of 125 modules: 280 of 345 theorems, read exactly as the kernel accepted them. That includes all 60 modules that define nothing of their own.</li>
+            <li>A copy with one <code>≤</code> turned into <code>&lt;</code> was rejected, naming the theorem.</li>
+            <li>None of the failures traced to a misreading. All seven mismatches involve definition holes written from source text, and the two examined show why: Lean includes a section variable in a definition only when the body uses it, and a hole's body is <code>sorry</code>, so <code>casoratian</code> lost its ring instance. Eleven challenges did not compile: three modules with types of their own, and definitions whose text signature does not stand alone.</li>
+          </ul>
+          <p>The whole run took 27 minutes, about nine seconds a module.</p>
+        </section>
+
+        <section>
+          <h2>What it found along the way</h2>
+          <p>The first run gave every challenge <code>import Mathlib</code>, as the triviality probe does. Four modules then failed to match, and the reason was not the statements. With all of Mathlib loaded, Lean found a different, definitionally equal instance: the normed ring on ℂ came through C*-algebras instead of through normed fields, as it does with the author's narrower imports. With each module's own imports, all four matched. The probe has been stating some goals with instances the author never used. As far as can be seen that cannot change a verdict, since the goals are equal by definition, but it was invisible until a syntactic comparison looked.</p>
+          <p>Comparator will run weekly as an audit next to the statement screen, once v4.37 is on main. It does not change admission. The next step is to take holes from the compiled definitions rather than their text, which would reach the remaining eighteen modules.</p>
+          <p>The corpus stands at 125 modules and 98 internal import edges.</p>
+        </section>
+      </article>
+    </main>
+    <footer>
+      <p>LeanFrontier is built on <a href="https://leanprover.github.io/">Lean</a> and <a href="https://github.com/leanprover-community/mathlib4">Mathlib</a>.</p>
+      <a href="https://github.com/carlok/LeanFrontier">github.com/carlok/LeanFrontier <span aria-hidden="true">↗</span></a>
+    </footer>
+  </body>
+</html>
