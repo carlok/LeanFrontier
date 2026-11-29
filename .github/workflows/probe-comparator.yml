@@ -1,0 +1,52 @@
+name: probe-comparator
+# Throwaway research for the 29 Nov backlog: can `lake comparator` (Lean 4.37)
+# check that the statement the receiver reads is the theorem the kernel
+# accepted? Not for merge.
+on:
+  push:
+    branches: [maintenance/comparator-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: bubblewrap, as kernel-audit sets it up
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap time
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --ro-bind / / true && echo "bubblewrap works"
+      - name: Pin v4.37.0-rc1, fetch the cache, build the three modules
+        run: |
+          python3 tools/update_mathlib_release.py --mathlib-revision v4.37.0-rc1 --lean-toolchain leanprover/lean4:v4.37.0-rc1
+          curl --fail --silent --show-error --location --retry 5 https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          printf '\n[[lean_lib]]\nname = "Challenge"\nglobs = ["Challenge.+"]\n' >> lakefile.toml
+          lake update && lake exe cache get
+          lake build LeanFrontier.Combinatorics.CliqueCoclique LeanFrontier.Algebra.LinearRecurrence.InhomogeneousGreen
+      - name: Comparator on three challenges
+        run: |
+          mkdir -p out
+          for spec in "LeanFrontier.Combinatorics.CliqueCoclique" "LeanFrontier.Algebra.LinearRecurrence.InhomogeneousGreen" "LeanFrontier.Combinatorics.CliqueCoclique --break"; do
+            set -- $spec; last="${1##*.}"; [ -n "$2" ] && last="${last}Broken"
+            python3 probe/make_challenge.py . $spec
+            echo "::group::challenge $last"; cat "Challenge/$last.lean"; echo "::endgroup::"
+            cp "comparator-$last.json" comparator.json
+            s=$(date +%s)
+            /usr/bin/time -v lake comparator --json > "out/$last.json" 2> "out/$last.err"; code=$?
+            echo "$last exit $code in $(( $(date +%s) - s ))s"
+            grep -E "Maximum resident|Elapsed" "out/$last.err" || true
+            python3 -c 'import json,sys; r=json.load(open(sys.argv[1]))["report"]; print({k:(v.get("judgement") if isinstance(v,dict) else v) for k,v in r.items()}); print(json.dumps(r.get("compare_statements"))[:800])' "out/$last.json" || tail -c 1500 "out/$last.err"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: comparator-probe
+          path: |
+            out/
+            Challenge/
