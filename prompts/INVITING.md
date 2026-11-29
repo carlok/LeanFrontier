@@ -1,7 +1,6 @@
 # Inviting a producer
 
-What to tell someone before they attempt a submission. Everything here is
-arm-neutral except the single line marked below.
+What to tell someone before they attempt a submission.
 
 ## Say what the project is
 
@@ -67,21 +66,13 @@ Two things they will hit if nobody warns them:
 A conjecture is resolved by a later `theorem name : ConjectureName := ...`,
 which must not delete the original definition.
 
-## Say that an experiment is running
+## The launcher experiment is suspended
 
-Since 20 August 2026 the task launcher exists in two variants and invitations
-alternate between them. The hypothesis, the metric, the stopping point and the
-known limitations are public in `PREREGISTRATION.md`. Tell them it is running
-and point at the document. Do not tell them which outcome is expected.
-
-## The one arm-specific line
-
-- **Arm A** — use `prompts/TRY-LEANFRONTIER.md`.
-- **Arm B** — use `prompts/TRY-LEANFRONTIER-EXTEND.md`.
-
-Record the assignment in `experiments/launcher-ab.csv` when you send the
-invitation, not when the pull request lands. A producer who found the
-repository unprompted is recorded as `unassigned` and excluded from both arms.
+From 20 August 2026 the task launcher existed in two variants, and invitations
+alternated between them. The experiment was suspended on 23 September 2026
+(`PREREGISTRATION.md`, "Suspension and replacement"), so invitations no longer
+carry an arm. Use `prompts/TRY-LEANFRONTIER.md`. `experiments/launcher-ab.csv`
+is generated after every merge; do not edit it.
 
 ## Say what acceptance means
 

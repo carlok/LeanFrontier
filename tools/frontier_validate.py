@@ -325,8 +325,16 @@ def validate_metadata(record: Any, submission_id: str, limits: dict[str, Any], m
             f"an entrypoint name exceeds {limits['max_identifier_length']} characters",
             path,
         )
+    # Name both revisions: after an upgrade every open claim fails here, and the
+    # bare "must match" sent three of them (#558-#560) to the maintainers.
     if record.get("base_mathlib_revision") != mathlib_release["mathlib_revision"]:
-        report.reject("SCHEMA_INVALID", "base_mathlib_revision must match the pinned revision", path)
+        report.reject(
+            "SCHEMA_INVALID",
+            f"base_mathlib_revision is {json.dumps(record.get('base_mathlib_revision'))}, but the active Mathlib "
+            f"revision is {json.dumps(mathlib_release['mathlib_revision'])} (policy/mathlib-release.json): "
+            "set it to that value and revalidate",
+            path,
+        )
     context = record.get("source_context")
     if context is not None and (not isinstance(context, str) or len(context) > 4096):
         report.reject("SCHEMA_INVALID", "source_context must be null or a short string", path)

@@ -71,7 +71,16 @@ entrypoints differ from the claim's.
 - **Not the source.** Statements appear as digests and dependency lists. The
   Lean source is in the repository at `accepted.commit`.
 - **Not rejections.** Only accepted submissions have records. Rejected runs are
-  summarised separately, by diagnostic code, without source or submitter.
+  summarised separately, by diagnostic code, without source or submitter, in
+  `experiments/rejections.csv`. That file is append-only, so two kinds of row
+  stay as they were counted:
+  - **The week of 2026-11-09** (3 `PATH_POLICY_VIOLATION`, 3 `SCHEMA_INVALID`)
+    holds no submission. Two runs were Dependabot pull requests, before #555
+    routed them to maintenance validation. The third was a maintenance branch
+    opened under a non-`maintenance/` name.
+  - **After a Mathlib upgrade,** claims still open fail with `SCHEMA_INVALID`
+    until their `base_mathlib_revision` is bumped, as three did on 2026-11-23.
+    Those are real verdicts on real submissions, caused by timing, not content.
 - **Not a judgement of interest.** The receiver checks validity, novelty against
   Mathlib and the corpus, and triviality by bounded tactics; nothing here says a
   result is important.
