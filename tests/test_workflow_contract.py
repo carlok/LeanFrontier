@@ -484,6 +484,16 @@ class WorkflowContractTests(unittest.TestCase):
             for runner in re.findall(r"runs-on: (\S+)", workflow.read_text()):
                 self.assertRegex(runner, r"^ubuntu-\d\d\.\d\d$", workflow.name)
 
+    def test_a_release_candidate_never_arms_auto_merge(self) -> None:
+        """The upgrade armed auto-merge on whatever it opened; an rc that passed
+        its audit would have merged into main by itself."""
+        upgrade = UPGRADE_WORKFLOW
+        rc = upgrade.index("*-*)")
+        final = upgrade.index("            *)\n", rc)
+        self.assertNotIn("--auto", upgrade[rc:final])
+        self.assertIn("--draft", upgrade[rc:final])
+        self.assertIn("--auto", upgrade[final:upgrade.index("esac", final)])
+
     def test_the_upgrade_pushes_with_a_token_minted_after_the_audit(self) -> None:
         """An app token lives one hour; the v4.36.0 audit took 84 minutes, and
         the push that followed failed with "Bad credentials"."""

@@ -154,5 +154,16 @@ jobs:
           git commit -m "chore: upgrade Mathlib to $TAG"
           git push --force-with-lease origin "HEAD:$branch"
           pr="$(gh pr list --head "$branch" --base main --json url --jq '.[0].url')"
-          if [ -z "$pr" ]; then pr="$(gh pr create --base main --head "$branch" --title "chore: upgrade Mathlib to $TAG" --body "Trusted weekly Mathlib release upgrade. The required mathlib-upgrade check rebuilds the index and blocks any newly exact duplicate in the accepted corpus.")"; fi
-          gh pr merge "$pr" --auto --merge
+          # A release candidate is a dry run: its pull request opens as a
+          # draft with no auto-merge, so it can never reach main by itself.
+          # Earlier rc runs failed their audit and opened nothing; one that
+          # passed would otherwise have merged.
+          case "$TAG" in
+            *-*)
+              if [ -z "$pr" ]; then pr="$(gh pr create --draft --base main --head "$branch" --title "chore: dry run of Mathlib $TAG (do not merge)" --body "Dry run on a Mathlib release candidate. The audit passed; this draft shows the checks on it. Close it once read; never merge a release candidate.")"; fi
+              ;;
+            *)
+              if [ -z "$pr" ]; then pr="$(gh pr create --base main --head "$branch" --title "chore: upgrade Mathlib to $TAG" --body "Trusted weekly Mathlib release upgrade. The required mathlib-upgrade check rebuilds the index and blocks any newly exact duplicate in the accepted corpus.")"; fi
+              gh pr merge "$pr" --auto --merge
+              ;;
+          esac
