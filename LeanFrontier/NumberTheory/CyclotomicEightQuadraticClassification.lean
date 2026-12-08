@@ -75,8 +75,8 @@ private noncomputable def quadraticFieldsEquivIndexTwoGal :
             (IntermediateField.fixedField H.1).fixingSubgroup.index :=
           IntermediateField.finrank_eq_fixingSubgroup_index
             CyclotomicEight (IntermediateField.fixedField H.1)
-        _ = H.1.index := by
-          rw [IntermediateField.fixingSubgroup_fixedField]
+        _ = H.1.index :=
+          congrArg Subgroup.index (IntermediateField.fixingSubgroup_fixedField H.1)
         _ = 2 := H.2⟩
   left_inv K := by
     apply Subtype.ext
