@@ -46,7 +46,7 @@ private theorem card_sq_div_sum_le_sum_inv
       by_cases hs : s = ∅
       · subst s
         simp
-      · have hsne : s.Nonempty := Finset.nonempty_iff_ne_empty.mpr hs
+      · have hsne : s.Nonempty := Finset.ne_empty_iff_nonempty.mp hs
         have hsum_pos : 0 < ∑ y ∈ s, a y :=
           Finset.sum_pos (fun y hy => has y hy) hsne
         let A : ℚ := ∑ y ∈ s, a y

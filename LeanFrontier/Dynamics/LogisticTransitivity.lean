@@ -40,10 +40,10 @@ private def continuous_logisticMap : Continuous logisticMap := by
   fun_prop
 
 private def continuous_tentMapIcc : Continuous tentMapIcc :=
-  Continuous.subtype_mk (continuous_tentMap.comp continuous_subtype_val) _
+  Continuous.subtype_mk (continuous_tentMap.comp continuous_subtypeVal) _
 
 private def continuous_logisticMapIcc : Continuous logisticMapIcc :=
-  Continuous.subtype_mk (continuous_logisticMap.comp continuous_subtype_val) _
+  Continuous.subtype_mk (continuous_logisticMap.comp continuous_subtypeVal) _
 
 /-- The natural-number flow obtained by iterating the full tent map on the unit interval. -/
 noncomputable def tentMapFlow : Flow ℕ 𝕀 :=
