@@ -57,7 +57,7 @@ private def continuous_ulamMap : Continuous ulamMap := by
 /-- The subtype Ulam map is continuous. -/
 private def continuous_ulamMapIcc : Continuous ulamMapIcc := by
   exact Continuous.subtype_mk
-    (continuous_ulamMap.comp continuous_subtype_val) _
+    (continuous_ulamMap.comp continuous_subtypeVal) _
 
 private theorem angle_mem_sin_injective_interval
     {x : ℝ} (hx : x ∈ Icc (0 : ℝ) 1) :
