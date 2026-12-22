@@ -180,32 +180,18 @@ class MathlibUpgradePathTests(unittest.TestCase):
         self.assertIn("signal 9", audit_mathlib_upgrade.silent_failure("leanchecker", "LeanFrontier.X", 137))
         self.assertIn("exited 1", audit_mathlib_upgrade.silent_failure("leanchecker", "LeanFrontier.X", 1))
 
-    def test_the_fresh_rechecks_fit_the_audit_budget(self) -> None:
-        """Tripwire for the cost of #562.
-
-        `leanchecker <Module>` matches a name prefix (#429), and on Lean 4.36
-        for Linux it segfaults whenever that is more than one module, so a
-        module that is also a folder is rechecked alone with `--fresh`, which
-        replays its whole import closure: about 140 s each on a runner, against
-        seconds for the others. With 13 such modules the v4.36.0 audit job took
-        84 of its 210 minutes. This fails before an upgrade times out: when it
-        fires, raise `timeout-minutes` in mathlib-upgrade.yml and test.yml, or
-        return to plain leanchecker on a Lean that no longer crashes, then
-        raise the limit here.
-        """
-        limit = 30
-        modules = audit_mathlib_upgrade.corpus_modules(ROOT)
-        fresh = [module for module in modules
-                 if "--fresh" in audit_mathlib_upgrade.kernel_recheck_command(module, modules)]
-        self.assertLessEqual(
-            len(fresh), limit,
-            f"{len(fresh)} modules have submodules and are rechecked with --fresh, about 140 s each (see #562)",
-        )
+    def test_a_family_too_big_for_the_container_is_rechecked_alone(self) -> None:
+        """A growing family changes how it is checked instead of killing an
+        upgrade for memory, as MarkovTree did in a 6 GB container (#423, #429)."""
+        limit = audit_mathlib_upgrade.FAMILY_LIMIT
+        family = ["LeanFrontier.A", *(f"LeanFrontier.A.M{n}" for n in range(limit + 1))]
+        command = audit_mathlib_upgrade.kernel_recheck_command
+        self.assertNotIn("--fresh", command("LeanFrontier.A", family[:-1], limit))
+        self.assertIn("--fresh", command("LeanFrontier.A", family, limit))
 
     def test_the_audit_container_has_room_for_the_kernel_recheck(self) -> None:
         """Raised from 6 GB when MarkovTree's family recheck peaked near 8 GB
-        (#423). Since #562 a family is rechecked one module at a time, but the
-        build and the fingerprint index still run in this container."""
+        (#423); it peaks at 8.3 GB on Lean 4.37. FAMILY_LIMIT assumes 12."""
         for name in ("mathlib-upgrade.yml", "test.yml"):
             workflow = (ROOT / ".github" / "workflows" / name).read_text()
             self.assertNotIn("--memory 6g", workflow, name)
@@ -227,7 +213,7 @@ class MathlibUpgradePathTests(unittest.TestCase):
     def test_upgrade_audit_rechecks_the_corpus_against_the_kernel(self) -> None:
         """A release bump must not land with proofs nobody re-verified."""
         source = (ROOT / "tools" / "audit_mathlib_upgrade.py").read_text()
-        self.assertIn("kernel_recheck_command(module, modules)", source)
+        self.assertIn("kernel_recheck_command(module, modules, FAMILY_LIMIT)", source)
         self.assertEqual(audit_mathlib_upgrade.kernel_recheck_command("LeanFrontier.X", ["LeanFrontier.X"])[:3],
                          ["lake", "env", "leanchecker"])
         self.assertIn("def corpus_modules", source)

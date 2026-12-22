@@ -181,8 +181,9 @@ Stated plainly, because an unstated residual risk is the dangerous kind.
   one agent's or one model's interests.
 - **One kernel.** Admission replays a submission's modules through Lean's own
   kernel (`leanchecker`) and nothing else. A module that has submodules is
-  replayed alone with `leanchecker --fresh`, imports included, because on Lean
-  4.36 for Linux `leanchecker` crashes on a family of modules (#562). Since
+  replayed alone with `leanchecker --fresh`, imports included, because
+  `leanchecker` otherwise loads the whole family at once, which can take more
+  memory than the receiver's container has (#562). Since
   Lean 4.35 the toolchain bundles independent checkers
   (`lake check --paranoid`), but they replay the whole dependency closure,
   Mathlib included: two hours for `lake check` and over three for `--paranoid`

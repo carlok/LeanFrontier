@@ -1230,18 +1230,20 @@ def downstream_smoke(candidate: Path, modules: list[str], entrypoints: list[str]
     report.observations["downstream_import_smoke"] = "pass"
 
 
-def kernel_recheck_command(module: str, tree: Iterable[str]) -> list[str]:
-    """`leanchecker` for exactly `module`.
+def kernel_recheck_command(module: str, tree: Iterable[str], family_limit: int = 0) -> list[str]:
+    """`leanchecker` for `module`, alone when it has more than `family_limit` submodules.
 
-    `leanchecker <Module>` checks every built module under that name prefix
-    (#429), and on Lean 4.36 for Linux it segfaults whenever there is more than
-    one: the v4.36.0 upgrade audit (run 45151902129) died on the first corpus
-    module that is also a folder, while each module checked alone passed, and
-    v4.37.0-rc1 passes both. `--fresh` checks exactly one module, replaying its
-    imports too, so it is slower (about 140 s on a runner) and is used only for
-    a module with submodules.
+    `leanchecker <Module>` checks every built module under that name prefix, all
+    at once (#429), so its memory grows with the family: 8.3 GB for MarkovTree
+    and its 19 submodules on Lean 4.37. `--fresh` checks exactly one module and
+    replays its imports too, in under 2 GB but about 140 s on a runner instead
+    of seconds. The receiver's container has 4 GB, so it takes no family at all;
+    the upgrade audit has 12 GB and sets a limit.
+
+    On Lean 4.36 for Linux a family of any size segfaulted (#562). Every one of
+    the corpus's 13 passed on v4.37.1.
     """
-    if any(other.startswith(module + ".") for other in tree):
+    if sum(other.startswith(module + ".") for other in tree) > family_limit:
         return ["lake", "env", "leanchecker", "--fresh", module]
     return ["lake", "env", "leanchecker", module]
 

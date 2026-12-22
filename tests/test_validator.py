@@ -447,8 +447,9 @@ class ValidatorPreflightTests(PreflightHarness, unittest.TestCase):
         self.assertEqual(report.diagnostics[0].code, "KERNEL_RECHECK_FAILED")
 
     def test_a_module_with_submodules_is_rechecked_alone(self) -> None:
-        """On Lean 4.36 for Linux, `leanchecker` segfaults on a module whose
-        built submodules its name prefix also matches (v4.36.0 upgrade audit)."""
+        """`leanchecker` loads every submodule its name prefix matches at once,
+        which the receiver's 4 GB container may not hold; on Lean 4.36 for Linux
+        it also segfaulted (v4.36.0 upgrade audit)."""
         tree = ["LeanFrontier.A", "LeanFrontier.A.B", "LeanFrontier.AB"]
         self.assertEqual(frontier_validate.kernel_recheck_command("LeanFrontier.A", tree),
                          ["lake", "env", "leanchecker", "--fresh", "LeanFrontier.A"])

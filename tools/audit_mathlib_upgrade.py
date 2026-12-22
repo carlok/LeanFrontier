@@ -16,6 +16,11 @@ from frontier_validate import deprecations, failure_output, kernel_recheck_comma
 from mathlib_release import ROOT, load_now_in_mathlib, load_release_policy
 
 
+# A module with more submodules than this is rechecked alone. MarkovTree's 19
+# peak at 8.3 GB in the audit's 12 GB container, about 0.4 GB per submodule.
+FAMILY_LIMIT = 24
+
+
 def accepted_entrypoints(root: Path) -> dict[str, str]:
     result: dict[str, str] = {}
     for path in sorted((root / "Submissions").glob("*.json")):
@@ -130,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         deprecated = sorted(deprecations(build, corpus_files))
         modules = corpus_modules(root)
         for module in modules:
-            command = kernel_recheck_command(module, modules)
+            command = kernel_recheck_command(module, modules, FAMILY_LIMIT)
             recheck = run(command, cwd=root, timeout=900 if "--fresh" in command else 300)
             if recheck.returncode:
                 raise RuntimeError(failure_output(recheck) or silent_failure("leanchecker", module, recheck.returncode))

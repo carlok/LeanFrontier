@@ -78,8 +78,9 @@ Each of these cost a day or more. None is about proofs.
    with all its children, and memory scales with them. On Lean 4.36 for Linux
    it also segfaults whenever more than one module matches. `leanchecker
    --fresh <Module>` checks exactly one module, replaying its imports too, at
-   about two and a half minutes each; `kernel_recheck_command` uses it only for
-   modules with submodules (#562).
+   about two and a half minutes each. `kernel_recheck_command` uses it for any
+   module with submodules in the receiver's 4 GB container (#562), and in the
+   upgrade audit's 12 GB one only for a family too big to fit.
 4. **A silent failure is usually a kill.** Report the exit status; SIGKILL in a
    memory-limited container means memory.
 5. **`gh pr checks` exits 1 when a check has failed.** Under `pipefail`,
