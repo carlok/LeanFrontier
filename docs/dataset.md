@@ -84,6 +84,9 @@ entrypoints differ from the claim's.
 - **Not a judgement of interest.** The receiver checks validity, novelty against
   Mathlib and the corpus, and triviality by bounded tactics; nothing here says a
   result is important.
+- **Not a claim of novelty today.** Novelty was checked against the Mathlib
+  release pinned at acceptance. Theorems that Mathlib gained later are listed in
+  `policy/now-in-mathlib.json`; their records do not change.
 
 ## Releases and citation
 

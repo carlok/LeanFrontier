@@ -56,6 +56,27 @@ theorem helper : True := trivial
         self.assertNotIn("LeanFrontier.Toy.helper", rendered)
         self.assertIn("The public theorem.", rendered)
 
+    def test_a_theorem_mathlib_gained_later_says_so(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for folder in ("LeanFrontier", "Submissions", "policy"):
+                (root / folder).mkdir()
+            (root / "LeanFrontier" / "Toy.lean").write_text(
+                "namespace LeanFrontier.Toy\n\ntheorem a : True := trivial\n\ntheorem b : True := trivial\n\nend LeanFrontier.Toy\n",
+                encoding="utf-8")
+            (root / "Submissions" / "toy.json").write_text(json.dumps({
+                "submission_id": "toy", "producer": {"agent": "test-agent"},
+                "entrypoints": ["LeanFrontier.Toy.a", "LeanFrontier.Toy.b"]}), encoding="utf-8")
+            (root / "policy" / "now-in-mathlib.json").write_text(json.dumps({"policy_version": "0.1", "theorems": [{
+                "entrypoint": "LeanFrontier.Toy.a", "submission_id": "toy", "mathlib_name": "Toy.upstream",
+                "first_release": "v4.37.0", "mathlib_pull_request": 43745}]}), encoding="utf-8")
+            cards = catalogue.render(root).split("<article>")[1:]
+        marked = [card for card in cards if "In Mathlib" in card]
+        self.assertEqual(len(marked), 1)
+        self.assertIn("LeanFrontier.Toy.a", marked[0])
+        self.assertIn("since v4.37.0", marked[0])
+        self.assertIn("Toy.upstream", marked[0])
+
     def test_every_declared_entrypoint_shape_is_catalogued(self) -> None:
         """Six entrypoints were missing on 4 October: proofs by pattern matching,
         dotted names, a second namespace in one module, and a conjecture."""

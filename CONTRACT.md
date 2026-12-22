@@ -225,3 +225,14 @@ every accepted entrypoint from a fresh consumer module. An upgrade is rejected
 with `MATHLIB_UPSTREAM_COLLISION` when a previously accepted LeanFrontier
 entrypoint has an exact normalized statement in the prospective Mathlib index; no accepted theorem is silently altered or
 removed to make the upgrade pass.
+
+Such a collision means Mathlib gained the theorem after it was accepted here.
+The acceptance stands: novelty is judged against the release pinned at the
+time. A maintainer resolves it by adding the theorem to
+`policy/now-in-mathlib.json`, with Mathlib's name for it, the first release
+that has it and the pull request that added it. The theorem, its claim and its
+receiver observation stay as they are, and the catalogue says that Mathlib has
+it too. The upgrade then passes only if Lean confirms that the named Mathlib
+theorem proves the same statement. A collision that is not recorded still
+stops the upgrade. The record has no effect on admission: a new submission
+with that statement is rejected with `DUPLICATE_STATEMENT`.

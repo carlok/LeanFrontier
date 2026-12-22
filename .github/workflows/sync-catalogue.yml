@@ -7,6 +7,7 @@ on:
       - LeanFrontier/**/*.lean
       - Submissions/**/*.json
       - receiver-observations/**/*.json
+      - policy/now-in-mathlib.json
   workflow_dispatch:
 
 permissions:
