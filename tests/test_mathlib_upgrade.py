@@ -191,7 +191,8 @@ class MathlibUpgradePathTests(unittest.TestCase):
         84 of its 210 minutes. This fails before an upgrade times out: when it
         fires, raise `timeout-minutes` in mathlib-upgrade.yml and test.yml, or
         return to plain leanchecker on a Lean that no longer crashes, then
-        raise the limit here.
+        raise the limit here. From Lean 4.38 the corpus is checked from one
+        export (`replay_from_export`), and this test can go with `--fresh`.
         """
         limit = 30
         modules = audit_mathlib_upgrade.corpus_modules(ROOT)
@@ -228,6 +229,7 @@ class MathlibUpgradePathTests(unittest.TestCase):
         """A release bump must not land with proofs nobody re-verified."""
         source = (ROOT / "tools" / "audit_mathlib_upgrade.py").read_text()
         self.assertIn("kernel_recheck_command(module, modules)", source)
+        self.assertIn("replay_from_export(root, modules, 1800, set(allowed))", source)
         self.assertEqual(audit_mathlib_upgrade.kernel_recheck_command("LeanFrontier.X", ["LeanFrontier.X"])[:3],
                          ["lake", "env", "leanchecker"])
         self.assertIn("def corpus_modules", source)

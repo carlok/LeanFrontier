@@ -52,6 +52,7 @@ class PreflightHarness:
         for root in (self.base, self.candidate):
             (root / "LeanFrontier" / "Algebra").mkdir(parents=True)
             (root / "Submissions").mkdir()
+            (root / "lean-toolchain").write_text("leanprover/lean4:v4.37.1\n")
             (root / "LeanFrontier" / "Algebra" / "Existing.lean").write_text("namespace LeanFrontier.Algebra\nend LeanFrontier.Algebra\n")
         (self.candidate / "LeanFrontier" / "Algebra" / "New.lean").write_text(
             "namespace LeanFrontier.Algebra\n"
@@ -475,6 +476,122 @@ class ValidatorPreflightTests(PreflightHarness, unittest.TestCase):
             frontier_validate.run = original
         self.assertEqual([timeout for _, timeout in calls], [600, 180])
         self.assertTrue(report.accepted)
+
+    def replay(self, modules: list[str], constants: list[dict[str, object]], exported: str,
+               check: tuple[int, str] = (0, "Lean default kernel accepts the solution\n")) -> tuple[tuple[str, str] | None, list[list[str]]]:
+        """Run replay_from_export against scripted Lean tools."""
+        calls: list[list[str]] = []
+
+        def scripted(cmd, cwd, timeout, stdout=None):
+            calls.append(cmd)
+            if "leanexport" in cmd:
+                stdout.write_text(exported, encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            if "leanchecker" in cmd:
+                return subprocess.CompletedProcess(cmd, check[0], check[1], "")
+            return subprocess.CompletedProcess(cmd, 0, "".join(json.dumps(item) + "\n" for item in constants), "")
+
+        original = frontier_validate.run
+        frontier_validate.run = scripted
+        try:
+            return frontier_validate.replay_from_export(self.candidate, modules, 600, {"propext"}), calls
+        finally:
+            frontier_validate.run = original
+
+    EXPORT = (
+        '{"meta":{"format":{"version":"3.1.0"}}}\n'
+        '{"in":1,"str":{"pre":0,"str":"A"}}\n'
+        '{"in":2,"str":{"pre":1,"str":"good"}}\n'
+        '{"in":3,"num":{"i":0,"pre":1}}\n'
+        '{"in":4,"str":{"pre":0,"str":"propext"}}\n'
+        '{"ie":0,"sort":1}\n'
+        '{"axiom":{"isUnsafe":false,"levelParams":[],"name":4,"type":0}}\n'
+        '{"thm":{"all":[2],"levelParams":[],"name":2,"type":0,"value":0}}\n'
+        '{"inductive":{"ctors":[],"recs":[],"types":[{"name":3}]}}\n'
+    )
+    GOOD = {"name": ["A", "good"], "argument": "«A».«good»", "kind": "thm"}
+    NUMBERED = {"name": ["A", 0], "argument": "«A».0", "kind": "inductive"}
+
+    def test_lean_4_38_replays_from_an_export(self) -> None:
+        """leanprover/lean4#16690 removed `leanchecker <Module>`, and the
+        v4.38.0-rc2 trial (run 51070801360) stopped on its usage message.
+        Before 4.38 the export route rejects some valid proofs (lean4#17160)."""
+        for toolchain, expected in (("leanprover/lean4:v4.37.1", False), ("leanprover/lean4:v4.38.0-rc2", True),
+                                    ("leanprover/lean4:v4.38.0", True), ("leanprover/lean4:v5.0.0", True),
+                                    ("leanprover/lean4:nightly-2026-12-20", True)):
+            (self.candidate / "lean-toolchain").write_text(toolchain + "\n", encoding="utf-8")
+            self.assertEqual(frontier_validate.replays_from_export(self.candidate), expected, toolchain)
+
+    def test_a_replay_exports_every_declaration_then_checks_it(self) -> None:
+        problem, calls = self.replay(["A"], [self.GOOD, self.NUMBERED], self.EXPORT)
+        self.assertIsNone(problem)
+        self.assertEqual(calls[0], ["lake", "exe", "frontier-audit", "--", "--constants", "A"])
+        self.assertEqual(calls[1], ["env", "LEAN_ABORT_ON_PANIC=1", "lake", "env", "leanexport", "A", "--", "«A».«good»", "«A».0"])
+        self.assertEqual(calls[2][:4], ["lake", "env", "leanchecker", "--from-export"])
+        self.assertFalse(Path(calls[2][4]).exists(), "the export can be hundreds of megabytes")
+
+    def test_an_incomplete_export_is_not_a_pass(self) -> None:
+        """`leanchecker` accepts an empty file, and takes an axiom's word."""
+        for exported in ("", self.EXPORT.replace('"thm"', '"axiom"'), self.EXPORT.replace('"good"', '"other"')):
+            problem, calls = self.replay(["A"], [self.GOOD], exported)
+            self.assertIsNotNone(problem, exported)
+            self.assertEqual(problem[0], "KERNEL_RECHECK_FAILED")
+            self.assertIn("«A».«good»", problem[1])
+            self.assertFalse(any("leanchecker" in call for call in calls))
+        problem, _ = self.replay(["A"], [], self.EXPORT)
+        self.assertEqual(problem[0], "KERNEL_RECHECK_FAILED", "a module list that names nothing checks nothing")
+
+    def test_a_replay_that_rests_on_another_axiom_is_rejected(self) -> None:
+        """The checker takes an axiom's word, so an unproved import would pass."""
+        problem, _ = self.replay(["A"], [self.GOOD], self.EXPORT.replace('"propext"', '"sorryAx"'))
+        self.assertEqual(problem[0], "UNAUTHORIZED_AXIOM")
+        self.assertIn("sorryAx", problem[1])
+
+    def test_a_replay_the_kernel_refuses_is_rejected(self) -> None:
+        problem, _ = self.replay(["A"], [self.GOOD], self.EXPORT, (1, "(kernel) declaration type mismatch, 'A.good'\n"))
+        self.assertEqual(problem[0], "KERNEL_RECHECK_FAILED")
+        self.assertIn("type mismatch", problem[1])
+        problem, _ = self.replay(["A"], [self.GOOD], self.EXPORT, (-9, ""))
+        self.assertIn("memory", problem[1])
+
+    def test_a_module_whose_copy_was_dropped_is_replayed_alone(self) -> None:
+        """Two modules may hold the same theorem, and one import keeps one copy."""
+        calls: list[list[str]] = []
+
+        def scripted(cmd, cwd, timeout, stdout=None):
+            calls.append(cmd)
+            if stdout:
+                stdout.write_text(self.EXPORT, encoding="utf-8")
+            rows = [self.GOOD] + ([{"shadowed": "B"}] if cmd[-2:] == ["A", "B"] or always else [])
+            return subprocess.CompletedProcess(cmd, 0, "".join(json.dumps(row) + "\n" for row in rows), "")
+
+        original = frontier_validate.run
+        frontier_validate.run = scripted
+        try:
+            always = False
+            self.assertIsNone(frontier_validate.replay_from_export(self.candidate, ["A", "B"], 600, {"propext"}))
+            self.assertEqual([call[5:call.index("--")] for call in calls if "leanexport" in call], [["A", "B"], ["B"]])
+            self.assertEqual(sum("leanchecker" in call for call in calls), 2)
+            always = True
+            problem = frontier_validate.replay_from_export(self.candidate, ["B"], 600, {"propext"})
+            self.assertEqual(problem[0], "KERNEL_RECHECK_FAILED")
+        finally:
+            frontier_validate.run = original
+
+    def test_the_receiver_replays_from_an_export_on_lean_4_38(self) -> None:
+        (self.candidate / "lean-toolchain").write_text("leanprover/lean4:v4.38.0\n", encoding="utf-8")
+        seen: list[tuple[list[str], int, set[str]]] = []
+        original = frontier_validate.replay_from_export
+        frontier_validate.replay_from_export = lambda root, modules, timeout, allowed: (
+            seen.append((modules, timeout, allowed)), ("KERNEL_RECHECK_FAILED", "no"))[1]
+        try:
+            report = frontier_validate.Report()
+            frontier_validate.kernel_recheck(self.candidate, ["A"], {"kernel_recheck_fresh_timeout_seconds": 600}, report,
+                                             allowed_axioms={"propext"})
+        finally:
+            frontier_validate.replay_from_export = original
+        self.assertEqual(seen, [(["A"], 600, {"propext"})])
+        self.assertEqual([item.code for item in report.diagnostics], ["KERNEL_RECHECK_FAILED"])
 
     def test_a_failed_build_reports_the_lean_errors(self) -> None:
         """Lake prints elaboration errors on stdout and only a summary on stderr."""

@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from frontier_validate import deprecations, failure_output, kernel_recheck_command, lean_errors, run as run_bounded, silent_failure
+from frontier_validate import deprecations, failure_output, kernel_recheck_command, lean_errors, replay_from_export, replays_from_export, run as run_bounded, silent_failure
 from mathlib_release import ROOT, load_now_in_mathlib, load_release_policy
 
 
@@ -129,11 +129,16 @@ def main(argv: list[str] | None = None) -> int:
         corpus_files = {f"{module.replace('.', '/')}.lean" for module in corpus_modules(root)}
         deprecated = sorted(deprecations(build, corpus_files))
         modules = corpus_modules(root)
-        for module in modules:
-            command = kernel_recheck_command(module, modules)
-            recheck = run(command, cwd=root, timeout=900 if "--fresh" in command else 300)
-            if recheck.returncode:
-                raise RuntimeError(failure_output(recheck) or silent_failure("leanchecker", module, recheck.returncode))
+        if replays_from_export(root):
+            allowed = json.loads((root / "policy" / "axioms.json").read_text(encoding="utf-8"))["allowed_axioms"]
+            if problem := replay_from_export(root, modules, 1800, set(allowed)):
+                raise RuntimeError(problem[1])
+        else:
+            for module in modules:
+                command = kernel_recheck_command(module, modules)
+                recheck = run(command, cwd=root, timeout=900 if "--fresh" in command else 300)
+                if recheck.returncode:
+                    raise RuntimeError(failure_output(recheck) or silent_failure("leanchecker", module, recheck.returncode))
         audit = run(["lake", "exe", "frontier-audit", "--", "LeanFrontier"], cwd=root, timeout=240)
         if audit.returncode:
             raise RuntimeError(failure_output(audit) or "frontier-audit failed")
@@ -166,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
             "accepted": not collisions,
             "code": "MATHLIB_UPSTREAM_COLLISION" if collisions else "ACCEPTED",
         })
-    except (OSError, ValueError, json.JSONDecodeError, RuntimeError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, KeyError, json.JSONDecodeError, RuntimeError, subprocess.TimeoutExpired) as error:
         result["error"] = str(error)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")

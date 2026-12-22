@@ -8,6 +8,7 @@ local wrapper and by the GitHub receiver using a trusted checkout of this file.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -771,17 +772,21 @@ def declared_public_facts(candidate: Path, paths: Iterable[str]) -> dict[str, di
     return facts
 
 
-def run(command: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
-    """Run `command`, killing its whole process group if it times out.
+def run(command: list[str], cwd: Path, timeout: int, stdout: Path | None = None) -> subprocess.CompletedProcess[str]:
+    """Run `command`, killing its whole process group if it times out. Its
+    output goes to the file `stdout`, when one is named.
 
     `subprocess.run` kills only its direct child. Every Lean step here is
     `lake ...`, which starts `lean` underneath, so a timed-out probe left its
     `lean` running under PID 1; orphans piled up across probes until memory
     ran out. Each command now gets its own session, and the group dies with it.
     """
-    with subprocess.Popen(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as process:
+    with (
+        stdout.open("wb") if stdout else contextlib.nullcontext(subprocess.PIPE) as sink,
+        subprocess.Popen(command, cwd=cwd, text=True, stdout=sink, stderr=subprocess.PIPE, start_new_session=True) as process,
+    ):
         try:
-            stdout, stderr = process.communicate(timeout=timeout)
+            output, errors = process.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -789,7 +794,7 @@ def run(command: list[str], cwd: Path, timeout: int) -> subprocess.CompletedProc
                 pass
             process.communicate()
             raise
-    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+    return subprocess.CompletedProcess(command, process.returncode, output, errors)
 
 
 def statement_too_large(entrypoint: str, size: object, limit: int) -> str:
@@ -1246,16 +1251,123 @@ def kernel_recheck_command(module: str, tree: Iterable[str]) -> list[str]:
     return ["lake", "env", "leanchecker", module]
 
 
+def replays_from_export(root: Path) -> bool:
+    """Whether the pinned Lean checks an export instead of a compiled module.
+
+    Lean 4.38 removed `leanchecker <Module>` and `--fresh` (lean4#16690). The
+    other way exists before that too, but there it rejects some valid proofs,
+    such as one that uses `Quot.lift` and never names `Quot` (lean4#17160), so
+    earlier versions keep the old one.
+    """
+    version = re.search(r":v(\d+)\.(\d+)\.", (root / "lean-toolchain").read_text(encoding="utf-8"))
+    return version is None or (int(version[1]), int(version[2])) >= (4, 38)
+
+
+EXPORTED_KINDS = ("axiom", "def", "opaque", "quot", "thm")
+
+
+def exported_constants(export: Path) -> dict[tuple[str | int, ...], str]:
+    """{declaration: kind} for everything `leanexport` wrote to `export`.
+
+    One JSON object a line. Names form a prefix table that declarations refer
+    to by number. Nearly every line is an expression, and is skipped unparsed.
+    """
+    names: dict[int, tuple[str | int, ...]] = {0: ()}
+    found: dict[tuple[str | int, ...], str] = {}
+    declarations = tuple(f'{{"{kind}":' for kind in (*EXPORTED_KINDS, "inductive"))
+    with export.open(encoding="utf-8") as lines:
+        for line in lines:
+            if line.startswith('{"in":'):
+                item = json.loads(line)
+                part = item["str"] if "str" in item else item["num"]
+                names[item["in"]] = (*names[part["pre"]], part["str"] if "str" in item else part["i"])
+            elif line.startswith(declarations):
+                for kind, value in json.loads(line).items():
+                    if kind == "inductive":
+                        for group, member in (("types", "inductive"), ("ctors", "ctor"), ("recs", "rec")):
+                            found.update((names[entry["name"]], member) for entry in value[group])
+                    else:
+                        found[names[value["name"]]] = kind
+    return found
+
+
+def replay_from_export(root: Path, modules: list[str], timeout: int, allowed_axioms: set[str]) -> tuple[str, str] | None:
+    """Check `modules`, and all they depend on, in an empty environment.
+
+    `leanexport` writes the modules' declarations and their dependencies,
+    Mathlib's included, to a file, and `leanchecker` gives each to the kernel.
+    Returns the diagnostic code and message of a failure, or None.
+
+    The checker vouches only for what is in the file: it accepts an empty one,
+    and one where a theorem has become an axiom. So the file is first compared
+    with what the compiled modules hold, by name and kind, and may assume no
+    axiom outside the policy.
+    """
+    label = ", ".join(modules) if len(modules) < 4 else f"{len(modules)} modules"
+
+    def failed(tool: str, result: subprocess.CompletedProcess[str]) -> tuple[str, str]:
+        return "KERNEL_RECHECK_FAILED", failure_output(result) or silent_failure(tool, label, result.returncode)
+
+    listing = run(["lake", "exe", "frontier-audit", "--", "--constants", *modules], root, timeout)
+    if listing.returncode:
+        return failed("frontier-audit", listing)
+    rows = [json.loads(line) for line in listing.stdout.splitlines() if line.startswith("{")]
+    constants = {tuple(row["name"]): row for row in rows if "name" in row}
+    if not constants:
+        return "KERNEL_RECHECK_FAILED", f"found no declaration to check in {label}"
+    # Beside the build, not in /tmp: that is memory in the receiver's container.
+    (root / ".lake").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="leanfrontier-replay-", dir=root / ".lake") as directory:
+        export = Path(directory) / "constants.export"
+        arguments = [row["argument"] for row in constants.values()]
+        # As Lake runs it: a name it cannot find is then a failure, not a skip.
+        command = ["env", "LEAN_ABORT_ON_PANIC=1", "lake", "env", "leanexport", *modules, "--", *arguments]
+        exporting = run(command, root, timeout, stdout=export)
+        if exporting.returncode:
+            return failed("leanexport", exporting)
+        exported = exported_constants(export)
+        missing = sorted(row["argument"] for name, row in constants.items() if exported.get(name) != row["kind"])
+        if missing:
+            more = f" and {len(missing) - 5} more" if len(missing) > 5 else ""
+            return "KERNEL_RECHECK_FAILED", f"leanexport left out {', '.join(missing[:5])}{more}, so the kernel could not check {label}"
+        assumed = {".".join(map(str, name)) for name, kind in exported.items() if kind == "axiom"} - allowed_axioms
+        if assumed:
+            return "UNAUTHORIZED_AXIOM", f"{label} depends on prohibited axioms: {sorted(assumed)}"
+        checking = run(["lake", "env", "leanchecker", "--from-export", str(export)], root, timeout)
+        if checking.returncode:
+            return failed("leanchecker", checking)
+    # An import keeps one copy of a theorem that two modules hold, the last
+    # one's, so a module imported alone is checked on its own copies.
+    shadowed = [row["shadowed"] for row in rows if "shadowed" in row]
+    if shadowed and len(modules) == 1:
+        return "KERNEL_RECHECK_FAILED", f"{label} holds a theorem that its imports replace with another proof"
+    for module in shadowed:
+        if problem := replay_from_export(root, [module], timeout, allowed_axioms):
+            return problem
+    return None
+
+
 def kernel_recheck(candidate: Path, modules: list[str], limits: dict[str, Any], report: Report,
-                   tree: Iterable[str] = ()) -> None:
+                   tree: Iterable[str] = (), allowed_axioms: Iterable[str] = ()) -> None:
     """Replay the submitted modules through the kernel with `leanchecker`.
 
     `lake build` and the axiom audit both trust the elaborated environment that
     the build produced. `leanchecker` re-checks those declarations against the
     kernel from their compiled form, so a proof accepted through an elaborator
     bug does not reach the corpus on the elaborator's word alone. Imported
-    modules are trusted here: each was rechecked when it was admitted.
+    modules are trusted here: each was rechecked when it was admitted. From
+    Lean 4.38 they are checked again, see `replay_from_export`.
     """
+    if replays_from_export(candidate):
+        try:
+            problem = replay_from_export(candidate, modules, limits["kernel_recheck_fresh_timeout_seconds"], set(allowed_axioms))
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
+            problem = "KERNEL_RECHECK_FAILED", f"the kernel replay did not complete: {str(error)[:500]}"
+        if problem:
+            report.reject(*problem)
+        else:
+            report.observations["kernel_recheck"] = "pass"
+        return
     tree = set(tree) | set(modules)
     for module in modules:
         command = kernel_recheck_command(module, tree)
@@ -1289,7 +1401,7 @@ def lean_audit(base: Path | None, candidate: Path, modules: list[str], submitted
             text = text[: DIAGNOSTIC_LIMIT - len(note)] + note
         report.reject("DEPRECATED_API", text)
         return
-    kernel_recheck(candidate, submitted, limits, report, modules)
+    kernel_recheck(candidate, submitted, limits, report, modules, axioms.get("allowed_axioms", []))
     if not report.accepted:
         return
     try:

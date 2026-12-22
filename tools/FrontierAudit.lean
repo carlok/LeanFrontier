@@ -138,12 +138,69 @@ private def fingerprintJson (info : ConstantInfo) : Json :=
     ("type_canonical", toJson (canonicalType type))
   ]
 
+/-- The kinds of declaration, in the words of `leanexport`'s output. -/
+private def exportKind : ConstantInfo → String
+  | .axiomInfo _ => "axiom"
+  | .thmInfo _ => "thm"
+  | .defnInfo _ => "def"
+  | .opaqueInfo _ => "opaque"
+  | .quotInfo _ => "quot"
+  | .inductInfo _ => "inductive"
+  | .ctorInfo _ => "ctor"
+  | .recInfo _ => "rec"
+
+/-- A name's components, text and numbers kept apart: ``«a.b»`` is not `a.b`. -/
+private def nameComponents : Name → Array Json
+  | .anonymous => #[]
+  | .str parent part => (nameComponents parent).push (.str part)
+  | .num parent part => (nameComponents parent).push (.num part)
+
+/-- A name as `leanexport` reads it on its command line. Every text component is
+escaped, so none can be taken for two components, a number or an option. -/
+private def exportArgument (name : Name) : String :=
+  ".".intercalate (parts name)
+where
+  parts : Name → List String
+    | .anonymous => []
+    | .str parent part => parts parent ++ [s!"«{part}»"]
+    | .num parent part => parts parent ++ [toString part]
+
+/-- Print every declaration that the named modules hold, for the kernel replay.
+
+Unsafe declarations are left out: the kernel's word is not asked for them, and
+`leanexport` skips them. Two modules may hold a theorem with the same name and
+statement, and the import keeps one of the copies, so a module whose own copy
+was dropped for one with another proof is reported as shadowed. -/
+private def printConstants (env : Environment) (modules : Array Name) : IO UInt32 := do
+  for module in modules do
+    let some index := env.getModuleIdx? module
+      | IO.eprintln s!"module not imported: {module}"
+        return 1
+    let some data := env.header.moduleData[index.toNat]?
+      | IO.eprintln s!"no data for module: {module}"
+        return 1
+    let mut shadowed := false
+    for name in data.constNames, info in data.constants do
+      if info.isUnsafe then continue
+      IO.println (Json.mkObj [
+        ("name", .arr (nameComponents name)),
+        ("argument", .str (exportArgument name)),
+        ("kind", .str (exportKind info))]).compress
+      -- `getModuleIdxFor?` cannot tell: it names the first module that holds the
+      -- theorem, while the environment keeps the last one's copy.
+      let kept := env.find? name
+      if (kept.map exportKind) != some (exportKind info) || (kept.bind (·.value? true)) != info.value? true then
+        shadowed := true
+    if shadowed then
+      IO.println (Json.mkObj [("shadowed", .str module.toString)]).compress
+  return 0
+
 private def parseArgs (args : List String) : Bool × List String × Array Import :=
   let all := args.contains "--all"
   let fingerprints := match args.find? (·.startsWith "--match=") with
     | some value => (value.drop "--match=".length).toString.splitOn ","
     | none => []
-  let modules := args.filter fun arg => arg != "--all" && arg != "--fingerprints" && arg != "--" && !arg.startsWith "--match="
+  let modules := args.filter fun arg => arg != "--all" && arg != "--fingerprints" && arg != "--constants" && arg != "--" && !arg.startsWith "--match="
   let modules := if modules.isEmpty then ["LeanFrontier"] else modules
   (all, fingerprints, modules.toArray.map fun module => { module := module.toName })
 
@@ -152,6 +209,8 @@ def main (args : List String) : IO UInt32 := do
   let (all, filters, imports) := parseArgs args
   let fingerprints := args.contains "--fingerprints"
   let env ← importModules imports {}
+  if args.contains "--constants" then
+    return ← printConstants env (imports.map (·.module))
   if all && fingerprints then
     -- The index builder sorts its final JSON itself. Stream the source map
     -- directly here: retaining and sorting every Mathlib theorem can exceed a
