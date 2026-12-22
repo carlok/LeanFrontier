@@ -167,8 +167,9 @@ where
 
 /-- Print every declaration that the named modules hold, for the kernel replay.
 
-Unsafe declarations are left out: the kernel's word is not asked for them, and
-`leanexport` skips them. Two modules may hold a theorem with the same name and
+Unsafe and partial definitions are left out. They exist only to be run, the
+replay ignores them, and `leanexport` skips them (partial ones from Lean 4.38).
+A theorem that used one would be rejected for an unknown constant. Two modules may hold a theorem with the same name and
 statement, and the import keeps one of the copies, so a module whose own copy
 was dropped for one with another proof is reported as shadowed. -/
 private def printConstants (env : Environment) (modules : Array Name) : IO UInt32 := do
@@ -181,7 +182,7 @@ private def printConstants (env : Environment) (modules : Array Name) : IO UInt3
         return 1
     let mut shadowed := false
     for name in data.constNames, info in data.constants do
-      if info.isUnsafe then continue
+      if info.isUnsafe || info.isPartial then continue
       IO.println (Json.mkObj [
         ("name", .arr (nameComponents name)),
         ("argument", .str (exportArgument name)),

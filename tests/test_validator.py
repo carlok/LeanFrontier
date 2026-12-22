@@ -578,6 +578,12 @@ class ValidatorPreflightTests(PreflightHarness, unittest.TestCase):
         finally:
             frontier_validate.run = original
 
+    def test_definitions_the_replay_ignores_are_not_expected(self) -> None:
+        """v4.38.0-rc2 stopped writing `_unsafe_rec` definitions, and the whole
+        corpus was refused for the 30 it holds (run 51084684666)."""
+        source = (ROOT / "tools" / "FrontierAudit.lean").read_text(encoding="utf-8")
+        self.assertIn("if info.isUnsafe || info.isPartial then continue", source)
+
     def test_the_receiver_replays_from_an_export_on_lean_4_38(self) -> None:
         (self.candidate / "lean-toolchain").write_text("leanprover/lean4:v4.38.0\n", encoding="utf-8")
         seen: list[tuple[list[str], int, set[str]]] = []
