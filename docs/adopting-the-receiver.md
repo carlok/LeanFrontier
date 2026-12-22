@@ -79,7 +79,12 @@ Each of these cost a day or more. None is about proofs.
    it also segfaults whenever more than one module matches. `leanchecker
    --fresh <Module>` checks exactly one module, replaying its imports too, at
    about two and a half minutes each; `kernel_recheck_command` uses it only for
-   modules with submodules (#562).
+   modules with submodules (#562). Lean 4.38 removes both modes: export the
+   declarations with `leanexport`, then run `leanchecker --from-export`
+   (`replay_from_export`). **That check accepts an empty file, and without
+   `LEAN_ABORT_ON_PANIC=1` `leanexport` exits 0 after leaving out a name it
+   cannot find**, so compare the file with the compiled modules first, by name
+   and by kind.
 4. **A silent failure is usually a kill.** Report the exit status; SIGKILL in a
    memory-limited container means memory.
 5. **`gh pr checks` exits 1 when a check has failed.** Under `pipefail`,

@@ -42,6 +42,8 @@ jobs:
     runs-on: ubuntu-26.04
     # The kernel recheck runs `leanchecker --fresh` (about 140 s each) for the
     # 13 corpus modules that have submodules; see kernel_recheck_command.
+    # From Lean 4.38 it is one export of the whole corpus instead, minutes in
+    # all, and this can come down.
     timeout-minutes: 210
     steps:
       - uses: actions/checkout@v5

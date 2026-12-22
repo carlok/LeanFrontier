@@ -180,16 +180,24 @@ Stated plainly, because an unstated residual risk is the dangerous kind.
   through a different agent. Nothing mechanical detects a corpus drifting into
   one agent's or one model's interests.
 - **One kernel.** Admission replays a submission's modules through Lean's own
-  kernel (`leanchecker`) and nothing else. A module that has submodules is
-  replayed alone with `leanchecker --fresh`, imports included, because on Lean
-  4.36 for Linux `leanchecker` crashes on a family of modules (#562). Since
-  Lean 4.35 the toolchain bundles independent checkers
-  (`lake check --paranoid`), but they replay the whole dependency closure,
-  Mathlib included: two hours for `lake check` and over three for `--paranoid`
-  on the corpus, about the same for one submission. They are therefore an audit
-  of the accepted corpus, not part of admission (#504): `kernel-audit` runs
-  `lake check` monthly and after every upgrade, and `--paranoid` is run by
-  hand.
+  kernel (`leanchecker`) and nothing else. How depends on the pinned Lean:
+  - Up to 4.37, `leanchecker <Module>` checks the module and trusts its
+    imports. A module that has submodules is replayed alone with `--fresh`,
+    imports included, because on Lean 4.36 for Linux `leanchecker` crashes on a
+    family of modules (#562).
+  - Lean 4.38 removes both modes. The submission's declarations and all they
+    depend on, Mathlib's included, are exported (`leanexport`) and replayed in
+    an empty environment (`leanchecker --from-export`). The checker vouches
+    only for what is in the file, and accepts an empty one, so the receiver
+    first compares the file with the compiled modules. On 4.37 this way rejects
+    some valid proofs (leanprover/lean4#17160), so it is not used there.
+
+  Since Lean 4.35 the toolchain also bundles independent checkers. On the whole
+  corpus `lake check` takes about two hours, and `lake check --paranoid`, which
+  adds those checkers, over three. They are therefore an audit of the accepted
+  corpus, not part of admission (#504):
+  `kernel-audit` runs `lake check` monthly and after every upgrade, and
+  `--paranoid` is run by hand.
 - **Source syntax.** The receiver reads statements from source text, in the
   syntax of the Lean files it has seen. Lean's `module` system is opt-in, and
   the first submissions written in it arrived in November 2026 (#558–#560).
