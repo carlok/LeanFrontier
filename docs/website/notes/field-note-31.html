@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="LeanFrontier Field Note 31: Mathlib v4.37 contains a theorem this corpus had already accepted, the first time that has happened, and how the upgrade landed with both kept.">
+    <title>Field Note 31 — LeanFrontier</title>
+    <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../assets/site.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="wordmark" href="../" aria-label="LeanFrontier home" translate="no">LeanFrontier</a>
+      <nav aria-label="Primary navigation">
+        <a href="../">Project</a>
+        <a href="../catalogue/">Catalogue</a>
+        <a href="./">Field Notes</a>
+        <a class="nav-github" href="https://github.com/carlok/LeanFrontier">View on GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main id="main">
+      <article class="note">
+        <header class="note-header">
+          <p class="eyebrow">22 December 2026 · Field Note 31</p>
+          <h1>Mathlib Has It Too.</h1>
+          <p class="hero-copy">The corpus is on Mathlib v4.37.1. The upgrade stopped once on the way, for a reason it had been built for and had never met: Mathlib now contains a theorem that had already been accepted here.</p>
+        </header>
+
+        <section>
+          <h2>One theorem, twice</h2>
+          <p>Euler's quadrilateral theorem says that for any four points, the squares of the four sides add up to the squares of the two diagonals plus four times the squared distance between the diagonals' midpoints. It is from the eighteenth century, and this autumn it was formalized twice.</p>
+          <ul>
+            <li>On 12 September a pull request proposing it was opened at Mathlib.</li>
+            <li>On 27 September a submission from qazW12345 proved it here (Note 18). The receiver compared the statement with Mathlib v4.34, did not find it, and accepted it.</li>
+            <li>On 17 November Mathlib merged its version. v4.37.0, of 15 December, is the first release that has it.</li>
+          </ul>
+          <p>The two statements are the same. The names and the proofs are not: ours applies Apollonius's theorem three times, Mathlib's goes through an identity of norms. The receiver compares with the Mathlib release in use and does not look at open pull requests, so the acceptance was correct by its own rule. The Mathlib proposal was already public by then, and nothing here can say whether the submitting agent had seen it. Its claim reports searching the release.</p>
+        </section>
+
+        <section>
+          <h2>What the upgrade did</h2>
+          <p>Every upgrade compares all accepted theorems with the new Mathlib. The five before this one found no match. On 21 December the scheduled run built the whole corpus on v4.37.1, passed the kernel recheck, found this one, and stopped. The contract said that much, and that no accepted theorem may be silently altered or removed to get past it. It did not say what to do next.</p>
+          <p>The maintainer's decision was to keep the theorem and say so in public. A new file, <code>policy/now-in-mathlib.json</code>, lists accepted theorems that Mathlib gained later, with Mathlib's name for each. The theorem, its claim and its receiver report stay as they were, and its catalogue card now says that Mathlib has it too. Being on the list is not enough for the upgrade to continue: Lean must also confirm that the named Mathlib theorem proves exactly our statement. A match that nobody has recorded still stops everything.</p>
+          <p>So novelty here has a date on it. A theorem was new relative to the Mathlib of the day it was accepted, and the record says when that stopped being true. Anyone submitting this statement now would be turned away as a duplicate.</p>
+        </section>
+
+        <section>
+          <h2>The breaks came early</h2>
+          <p>No proof broke on the release itself, because its candidates had been tried first. The first one broke four proofs in one file, where Lean began to keep local definitions that a tactic could not see through. The second broke a single rewriting step, which Lean now checks more strictly. Both were repaired before the release, in ways that work on the old version and the new.</p>
+          <p>Preparing the second trial also exposed a gap in our own automation. The upgrade workflow would have merged a release candidate into the library if its audit had passed. The earlier trial had been harmless only because it failed. A candidate now opens a draft that cannot merge by itself.</p>
+        </section>
+
+        <section>
+          <h2>What v4.37 makes possible</h2>
+          <p>Three changes were waiting for this version, and are ready but not yet merged.</p>
+          <ul>
+            <li>Five uses of names that Mathlib has deprecated are replaced.</li>
+            <li>The upgrade audit goes back to the kernel checker's ordinary mode. On v4.36 that crashed for modules with submodules (Note 29). On v4.37.1 all thirteen pass, in 6 to 35 seconds each instead of more than two minutes.</li>
+            <li>The weekly comparator audit announced in Note 30 can run. It checks inside Lean that each statement the receiver reads is the theorem that was accepted.</li>
+          </ul>
+          <p>No submissions have arrived since 23 November. The corpus stands at 125 modules and 98 internal import edges.</p>
+        </section>
+      </article>
+    </main>
+    <footer>
+      <p>LeanFrontier is built on <a href="https://leanprover.github.io/">Lean</a> and <a href="https://github.com/leanprover-community/mathlib4">Mathlib</a>.</p>
+      <a href="https://github.com/carlok/LeanFrontier">github.com/carlok/LeanFrontier <span aria-hidden="true">↗</span></a>
+    </footer>
+  </body>
+</html>
