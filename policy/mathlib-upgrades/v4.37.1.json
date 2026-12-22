@@ -1,0 +1,30 @@
+{
+  "accepted": true,
+  "code": "ACCEPTED",
+  "collisions": [],
+  "corpus_deprecations": [
+    "warning: LeanFrontier/Combinatorics/CaroWei.lean:42:34: `Finset.nonempty_iff_ne_empty` has been deprecated: Use `Finset.ne_empty_iff_nonempty` instead\n\nNote: The updated constant has a different type:\n  \u2200 {\u03b1 : Type u_1} {s : Finset \u03b1}, s \u2260 \u2205 \u2194 s.Nonempty\ninstead of\n  \u2200 {\u03b1 : Type u_1} {s : Finset \u03b1}, s.Nonempty \u2194 s \u2260 \u2205",
+    "warning: LeanFrontier/Combinatorics/CaroWei/TuranBound.lean:49:34: `Finset.nonempty_iff_ne_empty` has been deprecated: Use `Finset.ne_empty_iff_nonempty` instead\n\nNote: The updated constant has a different type:\n  \u2200 {\u03b1 : Type u_1} {s : Finset \u03b1}, s \u2260 \u2205 \u2194 s.Nonempty\ninstead of\n  \u2200 {\u03b1 : Type u_1} {s : Finset \u03b1}, s.Nonempty \u2194 s \u2260 \u2205",
+    "warning: LeanFrontier/Dynamics/LogisticConjugacy.lean:60:29: `continuous_subtype_val` has been deprecated: Use `continuous_subtypeVal` instead\n\nHint: Replace the deprecated name:\n  continuous_subtype_\u0335v\u0335V\u0332al",
+    "warning: LeanFrontier/Dynamics/LogisticTransitivity.lean:43:49: `continuous_subtype_val` has been deprecated: Use `continuous_subtypeVal` instead\n\nHint: Replace the deprecated name:\n  continuous_subtype_\u0335v\u0335V\u0332al",
+    "warning: LeanFrontier/Dynamics/LogisticTransitivity.lean:46:53: `continuous_subtype_val` has been deprecated: Use `continuous_subtypeVal` instead\n\nHint: Replace the deprecated name:\n  continuous_subtype_\u0335v\u0335V\u0332al"
+  ],
+  "downstream_import_smoke": "pass",
+  "entrypoint_count": 346,
+  "fingerprint_index": "mathlib-fingerprints-v4.37.1.json",
+  "fingerprint_index_sha256": "aa36faa64c86ba753fd6061cc5b17f39d047be2eae1fea92a5075d1a75aafd50",
+  "format_version": 1,
+  "kernel_recheck": "pass",
+  "lean_toolchain": "leanprover/lean4:v4.37.1",
+  "mathlib_commit": "58f6e1abecd1dd1ec62c854c5c1d0aa266502bcf",
+  "mathlib_revision": "v4.37.1",
+  "now_in_mathlib": [
+    {
+      "entrypoint": "LeanFrontier.EuclideanGeometry.euler_quadrilateral",
+      "mathlib_name": "EuclideanGeometry.dist_sq_add_dist_sq_add_dist_sq_add_dist_sq_eq_dist_sq_add_dist_sq_add_four_mul_dist_sq",
+      "statement_sha256": "2d7cd482c41548873c8e10a015a27c4c476213037bab782747a103affd652172",
+      "submission_id": "euler-quadrilateral"
+    }
+  ],
+  "source_release_tag": "v4.37.1"
+}
