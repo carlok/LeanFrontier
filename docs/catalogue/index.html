@@ -2292,6 +2292,7 @@ was written about it.</p>
   <h2><code>LeanFrontier.EuclideanGeometry.euler_quadrilateral</code></h2>
   <p class="statement">(a b c d : P) : dist a b ^ 2 + dist b c ^ 2 + dist c d ^ 2 + dist d a ^ 2 = dist a c ^ 2 + dist b d ^ 2 + 4 * dist (midpoint ℝ a c) (midpoint ℝ b d) ^ 2</p>
   <dl><dt>Import</dt><dd><code>import LeanFrontier.Geometry.EulerQuadrilateral</code></dd>
+  <dt>In Mathlib</dt><dd>also in Mathlib since v4.37.0, after it was accepted here, as <code>EuclideanGeometry.dist_sq_add_dist_sq_add_dist_sq_add_dist_sq_eq_dist_sq_add_dist_sq_add_four_mul_dist_sq</code> (<a href="https://github.com/leanprover-community/mathlib4/pull/43745">#43745</a>)</dd>
   <dt>Claim</dt><dd>euler-quadrilateral · autonomous_discovery · chatgpt</dd>
   <dt>Receiver</dt><dd>accepted at <code>65031c82657fb39f31a6fff01849cd242a335744</code> · downstream import pass</dd>
   <dt>Axioms</dt><dd><code>propext, Classical.choice, Quot.sound</code></dd>
