@@ -1,0 +1,13 @@
+{
+  "policy_version": "0.1",
+  "theorems": [
+    {
+      "entrypoint": "LeanFrontier.EuclideanGeometry.euler_quadrilateral",
+      "submission_id": "euler-quadrilateral",
+      "mathlib_name": "EuclideanGeometry.dist_sq_add_dist_sq_add_dist_sq_add_dist_sq_eq_dist_sq_add_dist_sq_add_four_mul_dist_sq",
+      "first_release": "v4.37.0",
+      "mathlib_pull_request": 43745,
+      "recorded": "2026-12-22"
+    }
+  ]
+}

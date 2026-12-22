@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import audit_mathlib_upgrade  # noqa: E402
-from mathlib_release import ReleasePolicyError, load_release_policy, write_release_policy  # noqa: E402
+from mathlib_release import NOW_IN_MATHLIB, ReleasePolicyError, load_now_in_mathlib, load_release_policy, write_release_policy  # noqa: E402
 import validate_mathlib_upgrade  # noqa: E402
 
 
@@ -51,6 +51,46 @@ class MathlibCollisionTests(unittest.TestCase):
     def test_missing_audited_entrypoint_is_an_error(self) -> None:
         with self.assertRaises(ValueError):
             audit_mathlib_upgrade.find_collisions({"LeanFrontier.Missing": "submission"}, {}, {})
+
+
+class NowInMathlibTests(unittest.TestCase):
+    """Mathlib v4.37 gained euler_quadrilateral after it was accepted here."""
+
+    ENTRY = {"entrypoint": "LeanFrontier.Toy.a", "submission_id": "toy", "mathlib_name": "Toy.a'",
+             "first_release": "v4.37.0", "mathlib_pull_request": 1, "recorded": "2026-12-22"}
+
+    def load(self, theorems: object) -> list[dict[str, object]]:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / NOW_IN_MATHLIB
+            path.parent.mkdir()
+            path.write_text(json.dumps({"policy_version": "0.1", "theorems": theorems}))
+            return load_now_in_mathlib(Path(directory))
+
+    def test_only_a_recorded_collision_is_let_through(self) -> None:
+        listed = {"entrypoint": "LeanFrontier.Toy.a", "submission_id": "toy", "statement_sha256": "x"}
+        new = {"entrypoint": "LeanFrontier.Toy.b", "submission_id": "toy", "statement_sha256": "y"}
+        reused = {**listed, "submission_id": "another-claim"}
+        recorded, undecided = audit_mathlib_upgrade.split_recorded([listed, new, reused], [self.ENTRY])
+        self.assertEqual(recorded, [{**listed, "mathlib_name": "Toy.a'"}])
+        self.assertEqual(undecided, [new, reused])
+
+    def test_lean_is_asked_whether_the_two_statements_agree(self) -> None:
+        client = audit_mathlib_upgrade.same_statement_client([{"entrypoint": "LeanFrontier.Toy.a", "mathlib_name": "Toy.a'"}])
+        self.assertIn("example : type_of% @LeanFrontier.Toy.a := @Toy.a'\n", client)
+
+    def test_a_malformed_record_is_an_error_and_a_missing_file_is_not(self) -> None:
+        self.assertEqual(len(self.load([self.ENTRY])), 1)
+        for broken in ("not a list", [{**self.ENTRY, "mathlib_name": "a\n#eval 1"}], [{**self.ENTRY, "first_release": "soon"}],
+                       [self.ENTRY, self.ENTRY], [{"entrypoint": "LeanFrontier.Toy.a"}]):
+            with self.assertRaises(ReleasePolicyError):
+                self.load(broken)
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(load_now_in_mathlib(Path(directory)), [])
+
+    def test_every_recorded_theorem_is_an_accepted_one(self) -> None:
+        accepted = audit_mathlib_upgrade.accepted_entrypoints(ROOT)
+        for item in load_now_in_mathlib(ROOT):
+            self.assertEqual(accepted.get(item["entrypoint"]), item["submission_id"])
 
 
 class MathlibUpgradePathTests(unittest.TestCase):

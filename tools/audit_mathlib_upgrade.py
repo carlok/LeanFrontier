@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from frontier_validate import deprecations, failure_output, kernel_recheck_command, lean_errors, run as run_bounded, silent_failure
-from mathlib_release import ROOT, load_release_policy
+from mathlib_release import ROOT, load_now_in_mathlib, load_release_policy
 
 
 def accepted_entrypoints(root: Path) -> dict[str, str]:
@@ -62,6 +62,27 @@ def find_collisions(entrypoints: dict[str, str], findings: dict[str, dict[str, A
         if digest in index.get(hint, set()):
             collisions.append({"submission_id": submission_id, "entrypoint": name, "statement_sha256": digest})
     return collisions
+
+
+def split_recorded(collisions: list[dict[str, str]], known: list[dict[str, Any]]) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """(recorded, undecided): the collisions a maintainer has recorded in
+    policy/now-in-mathlib.json, with Mathlib's name for each, and the rest,
+    which still stop the upgrade."""
+    names = {(item["entrypoint"], item["submission_id"]): item["mathlib_name"] for item in known}
+    recorded, undecided = [], []
+    for item in collisions:
+        name = names.get((item["entrypoint"], item["submission_id"]))
+        if name is None:
+            undecided.append(item)
+        else:
+            recorded.append({**item, "mathlib_name": name})
+    return recorded, undecided
+
+
+def same_statement_client(recorded: list[dict[str, str]]) -> str:
+    """Lean that compiles only if each named Mathlib theorem proves ours."""
+    return "import LeanFrontier\nimport Mathlib\n\n" + "".join(
+        f"example : type_of% @{item['entrypoint']} := @{item['mathlib_name']}\n" for item in recorded)
 
 
 def run(command: list[str], *, cwd: Path, timeout: int) -> subprocess.CompletedProcess[str]:
@@ -118,13 +139,20 @@ def main(argv: list[str] | None = None) -> int:
             raise RuntimeError(failure_output(audit) or "frontier-audit failed")
         findings = {item["name"]: item for line in audit.stdout.splitlines() if isinstance(item := json.loads(line), dict) and isinstance(item.get("name"), str)}
         index_path = root / "policy" / release["fingerprint_index"]
-        collisions = find_collisions(entrypoints, findings, load_index(root, release))
+        recorded, collisions = split_recorded(
+            find_collisions(entrypoints, findings, load_index(root, release)), load_now_in_mathlib(root))
         with tempfile.TemporaryDirectory(prefix="leanfrontier-upgrade-client-") as directory:
             client = Path(directory) / "Client.lean"
             client.write_text("import LeanFrontier\n\n" + "\n".join(f"#check {name}" for name in sorted(entrypoints)) + "\n", encoding="utf-8")
             smoke = run(["lake", "env", "lean", str(client)], cwd=root, timeout=120)
             if smoke.returncode:
                 raise RuntimeError(lean_errors(smoke, None) or "downstream entrypoint smoke test failed")
+            if recorded:
+                client.write_text(same_statement_client(recorded), encoding="utf-8")
+                same = run(["lake", "env", "lean", str(client)], cwd=root, timeout=300)
+                if same.returncode:
+                    raise RuntimeError("policy/now-in-mathlib.json names a Mathlib theorem that does not prove ours: "
+                                       + (lean_errors(same, None) or "the comparison did not compile"))
         result.update({
             "mathlib_commit": resolved_mathlib_commit(root),
             "fingerprint_index": release["fingerprint_index"],
@@ -134,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             "kernel_recheck": "pass",
             "corpus_deprecations": deprecated,
             "collisions": collisions,
+            "now_in_mathlib": recorded,
             "accepted": not collisions,
             "code": "MATHLIB_UPSTREAM_COLLISION" if collisions else "ACCEPTED",
         })

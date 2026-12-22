@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 from frontier_validate import CONJECTURE_RE, IMPORT_RE, RESOLUTION_RE, declarations, namespace_at, strip_comments
+from mathlib_release import load_now_in_mathlib
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -252,6 +253,7 @@ def comparable(page: str) -> str:
 def render(root: Path, drawn: bool = True) -> str:
     by_name = claims(root)
     observed_by_name = observations(root)
+    upstream = {item["entrypoint"]: item for item in load_now_in_mathlib(root)}
     cards: list[str] = []
     for item in entries(root, set(by_name)):
         claim = by_name.get(item["name"], {})
@@ -272,6 +274,13 @@ def render(root: Path, drawn: bool = True) -> str:
                 f'{html.escape(str(observation["report"]))}">receiver report</a>'
             )
         kind = "" if item["kind"] == "theorem" else f'\n  <dt>Kind</dt><dd>{html.escape(item["kind"])}</dd>'
+        if later := upstream.get(item["name"]):
+            number = int(later["mathlib_pull_request"])
+            kind += (
+                f'\n  <dt>In Mathlib</dt><dd>also in Mathlib since {html.escape(later["first_release"])}, after it was accepted '
+                f'here, as <code>{html.escape(later["mathlib_name"])}</code> '
+                f'(<a href="https://github.com/leanprover-community/mathlib4/pull/{number}">#{number}</a>)</dd>'
+            )
         cards.append(f"""<article>
   <h2><code>{html.escape(item['name'])}</code></h2>
   <p class=\"statement\">{html.escape(item['statement'])}</p>
