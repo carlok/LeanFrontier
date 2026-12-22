@@ -39,7 +39,7 @@ private theorem exists_indepSet_caroWei_on (G : SimpleGraph V) [DecidableEq V]
       by_cases hs : s = ∅
       · subst s
         exact ⟨∅, by simp, by simp, by simp⟩
-      · have hsne : s.Nonempty := Finset.nonempty_iff_ne_empty.mpr hs
+      · have hsne : s.Nonempty := Finset.ne_empty_iff_nonempty.mp hs
         obtain ⟨v, hvs, hvmin⟩ :=
           s.exists_min_image (fun x => (G.neighborFinset x ∩ s).card) hsne
 
