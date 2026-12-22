@@ -54,7 +54,7 @@ jobs:
           status=0
           python3 tools/compare_statements.py --disposable-checkout --report compare-statements.json > compare.log || status=$?
           cat compare.log
-          { echo "### lake comparator"; echo '```'; sed -n '/^same: /,$p' compare.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### lake comparator"; echo '```'; sed -n '/^same, by /,$p' compare.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - uses: actions/upload-artifact@v7
         if: always()

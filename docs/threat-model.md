@@ -199,8 +199,9 @@ Stated plainly, because an unstated residual risk is the dangerous kind.
   admission. Two weekly audits look for it afterwards. The statement screen
   (`tools/screen_statements.py`) catches a reading that no longer elaborates.
   The comparator audit (`tools/compare_statements.py`, #578) checks inside Lean
-  that the reading is the theorem that was accepted. It cannot yet do so for
-  some modules with definitions of their own, and its report names them.
+  that the reading is the theorem that was accepted. For some modules with
+  definitions of their own it cannot use `lake comparator`, and compares the two
+  statements beside the compiled module instead, which is our own code.
 
 ## If you are adopting this
 
