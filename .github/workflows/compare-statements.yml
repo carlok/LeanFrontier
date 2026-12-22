@@ -1,0 +1,64 @@
+name: compare-statements
+
+# Checks with `lake comparator` (Lean >= 4.37) that the statement the receiver
+# reads from source is the theorem Lean accepted, for every accepted module.
+# The statement screen only shows that the reading elaborates. See #578 and
+# tools/compare_statements.py.
+#
+# An audit of already-admitted code, not part of admission. Like kernel-audit it
+# runs on the runner itself: comparator sandboxes each build with bubblewrap,
+# which needs user namespaces the validator container drops.
+
+on:
+  schedule:
+    - cron: "41 6 * * 3"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/frontier_validate.py
+      - tools/compare_statements.py
+      - .github/workflows/compare-statements.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compare-statements-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Allow the bubblewrap sandbox
+        # Ubuntu restricts unprivileged user namespaces through AppArmor.
+        # comparator refuses to build without its sandbox, and we do not pass
+        # --inadvisably-no-sandbox.
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --ro-bind / / true && echo "bubblewrap works"
+      - name: Install the toolchain and the Mathlib cache, build the corpus
+        run: |
+          curl --fail --show-error --silent --location --retry 5 --retry-all-errors --retry-delay 2 \
+            https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lake" exe cache get
+          "$HOME/.elan/bin/lake" build LeanFrontier > build.log || { tail -40 build.log; exit 1; }
+      - name: Compare every accepted statement
+        run: |
+          status=0
+          python3 tools/compare_statements.py --disposable-checkout --report compare-statements.json > compare.log || status=$?
+          cat compare.log
+          { echo "### lake comparator"; echo '```'; sed -n '/^same: /,$p' compare.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compare-statements-report
+          path: compare-statements.json
+          if-no-files-found: warn

@@ -195,9 +195,12 @@ Stated plainly, because an unstated residual risk is the dangerous kind.
   the first submissions written in it arrived in November 2026 (#558–#560).
   The reader now takes `public`, `meta` and `import all` imports and
   `public`/`noncomputable` sections; the series, catalogue and dataset count
-  `public import` edges. Syntax the reader has not seen still fails quietly. The statement screen
-  (`tools/screen_statements.py`) catches a statement that no longer states,
-  but not a lost import that Mathlib alone happens to cover.
+  `public import` edges. Syntax the reader has not seen can still fail quietly at
+  admission. Two weekly audits look for it afterwards. The statement screen
+  (`tools/screen_statements.py`) catches a reading that no longer elaborates.
+  The comparator audit (`tools/compare_statements.py`, #578) checks inside Lean
+  that the reading is the theorem that was accepted. It cannot yet do so for
+  some modules with definitions of their own, and its report names them.
 
 ## If you are adopting this
 
