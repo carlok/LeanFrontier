@@ -17,6 +17,7 @@ This is what decides whether a pull request is admitted.
 |---|---|
 | `tools/frontier_validate.py`, `tools/validate-submission` | The validator and its entry point. Preflight (paths, claim, source policy, limits) and formal checks (build, kernel re-check, axioms, duplicates, triviality probes, corpus regression). |
 | `tools/FrontierAudit.lean` and the `frontier-audit` `[[lean_exe]]` in `lakefile.toml` | The Lean side: declaration kinds, axiom closures, normalized statements and their digests. |
+| `tools/SmallCases.lean` | The search for a small case that refutes a conjecture. Not needed if `small_case_seconds` is 0 in `policy/triviality.json`. |
 | `tools/Dockerfile.validator` | The image candidate code runs in. |
 | `policy/axioms.json`, `limits.json`, `triviality.json`, `conjecture.json` | What the receiver enforces. `limits.json` also sets the container's memory and disk, through the workflow. |
 | `policy/mathlib-release.json` and its `mathlib-fingerprints-*.json` | The pinned Mathlib and the index of its statements that duplicates are checked against. Build yours with `tools/build_mathlib_index.py` (workflow `build-mathlib-index.yml`). |
