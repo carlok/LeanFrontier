@@ -1111,6 +1111,61 @@ def probe_goal(candidate: Path, probe_file: Path, goal: str, triviality: dict[st
     return None
 
 
+SMALL_CASES = ROOT / "tools" / "SmallCases.lean"
+SMALL_CASE_MARK = "LEAN_JANITOR "
+
+
+def small_case(candidate: Path, probe_file: Path, goal: str, triviality: dict[str, Any], runs: list[dict[str, Any]] | None = None, context: tuple[str, str] = DEFAULT_PROBE_CONTEXT) -> str | None:
+    """A small case in which the conjecture `goal` (`: P`) is false, if one is found.
+
+    The tactics of `probe_goal` seldom refute a statement that is false only at
+    `n = 0` or on the empty type, because none of them picks a value. This
+    search tries a few and proves each hypothesis. What it reports is only a
+    suggestion: the case counts once Lean accepts it as a proof of the negation,
+    in a file without the search. Skipped if the policy sets no time for it.
+    """
+    seconds = triviality.get("small_case_seconds")
+    if not seconds:
+        return None
+    header, footer = context
+    lines = header.splitlines(keepends=True)
+    imports = "".join(line for line in lines if line.startswith("import "))
+    rest = "".join(line for line in lines if not line.startswith("import "))
+    search = SMALL_CASES.read_text(encoding="utf-8")
+    probe_file.write_text(
+        f"import Lean\nimport Mathlib\n{imports}{search}\n{rest}"
+        f"theorem smallCaseCandidate {goal.strip()} := by\n  sorry\n{footer}"
+        f"#lean_janitor 20000 150 {seconds * 1000}\n", encoding="utf-8")
+    started = time.monotonic()
+    found: dict[str, Any] | None = None
+    try:
+        # Loading Mathlib and the search itself come on top of the search time.
+        result = run(["lake", "env", "lean", str(probe_file)], candidate, seconds + 60)
+        outcome = "searched" if result.returncode == 0 else "failed"
+        for line in result.stdout.splitlines():
+            _, mark, text = line.partition(SMALL_CASE_MARK)
+            if mark:
+                try:
+                    found = json.loads(text)["refuted"] or found
+                except (ValueError, KeyError, TypeError):
+                    outcome = "failed"
+    except subprocess.TimeoutExpired:
+        outcome = "timeout"
+    except OSError:
+        outcome = "error"
+    if runs is not None:
+        runs.append({"tactic": "small cases", "outcome": outcome, "seconds": round(time.monotonic() - started, 3)})
+    if not found:
+        return None
+    term = f"exact fun h => absurd (@h {' '.join(found['args'])}) (by {found['tactic']})"
+    return probe_goal(candidate, probe_file, negation(goal), {**triviality, "baseline_probes": [term]}, runs, context)
+
+
+def negation(goal: str) -> str:
+    """`goal` is `: P`, so its negation is `: ¬(P)`."""
+    return f": ¬({goal.lstrip()[1:].strip()})"
+
+
 LEAN_ERROR_RE = re.compile(r"^\S+?:\d+:\d+: error(?:\([^)]*\))?: (?P<message>.*)$", re.M)
 
 
@@ -1158,7 +1213,8 @@ def baseline_probes(candidate: Path, modules: list[str], submitted: list[str], e
     means it was already known. A conjecture is probed in both. Proving it
     means it is not a conjecture but a theorem the producer did not attempt,
     and refuting it means the corpus would be carrying a target that cannot be
-    hit. Both directions reuse the same bounded tactic list.
+    hit. Both directions reuse the same bounded tactic list, and refuting also
+    tries small cases (`small_case`).
     """
     probe_file = SCRATCH / "baseline_probe.lean"
     probe_file.parent.mkdir(parents=True, exist_ok=True)
@@ -1200,8 +1256,8 @@ def baseline_probes(candidate: Path, modules: list[str], submitted: list[str], e
                 report.reject("TRIVIAL_BASELINE_RESULT", f"baseline-only probe '{proved}' proved {entrypoint}")
             continue
         if conjecture:
-            # `body` is `: P`, so the negation goal is `: ¬(P)`.
-            refuted = probe_goal(candidate, probe_file, f": ¬({body.lstrip()[1:].strip()})", triviality, attempts, context)
+            refuted = (probe_goal(candidate, probe_file, negation(body), triviality, attempts, context)
+                       or small_case(candidate, probe_file, body, triviality, attempts, context))
             if refuted:
                 outcomes[entrypoint] = f"refuted by {refuted}"
                 report.reject("CONJECTURE_REFUTED", f"baseline-only probe '{refuted}' proved the negation of {entrypoint}")

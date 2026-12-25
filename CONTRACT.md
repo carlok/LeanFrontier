@@ -170,7 +170,10 @@ A conjecture is probed in both directions rather than one. The receiver
 rejects it as `CONJECTURE_PROVABLE` when a bounded baseline tactic closes it,
 because that is a theorem the producer did not attempt rather than a
 conjecture, and as `CONJECTURE_REFUTED` when a bounded tactic closes its
-negation, because a false statement is not a target anyone can hit.
+negation, because a false statement is not a target anyone can hit. The
+negation is also tried on a few small cases (`0`, `1`, the empty type and
+similar values); a case counts only when Lean accepts it as a proof of the
+negation.
 
 Stating is nearly free while proving is hard, so the cheap act is bound to the
 expensive one. Every definition whose type is exactly `Prop` is a conjecture for these

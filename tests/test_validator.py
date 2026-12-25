@@ -879,6 +879,53 @@ class ValidatorPreflightTests(PreflightHarness, unittest.TestCase):
             frontier_validate.run = original
         return report, seen
 
+    def small_case_with_lean(self, search_output: str, confirm_code: int) -> tuple[str | None, list[str], list[dict[str, object]]]:
+        """Run `small_case` with a fake Lean: the search prints `search_output`,
+        the plain proof of the negation exits `confirm_code`."""
+        sources: list[str] = []
+
+        class Result:
+            stderr = ""
+
+            def __init__(self, code: int, stdout: str) -> None:
+                self.returncode, self.stdout = code, stdout
+
+        def fake_run(cmd, cwd, timeout):
+            sources.append(Path(cmd[-1]).read_text(encoding="utf-8"))
+            return Result(0, search_output) if "#lean_janitor" in sources[-1] else Result(confirm_code, "")
+
+        original = frontier_validate.run
+        frontier_validate.run = fake_run
+        runs: list[dict[str, object]] = []
+        try:
+            found = frontier_validate.small_case(
+                self.candidate, self.candidate / "probe.lean", ": ∀ n : ℕ, 0 < n",
+                {"baseline_probes": ["simp"], "probe_timeout_seconds": 10, "small_case_seconds": 5}, runs,
+                ("import A.B\nset_option autoImplicit false\nnamespace N\n", "end N\n"))
+        finally:
+            frontier_validate.run = original
+        return found, sources, runs
+
+    def test_a_small_case_counts_only_as_a_plain_proof_of_the_negation(self) -> None:
+        output = 'p.lean:9:0: info: LEAN_JANITOR {"refuted": {"args": ["(0)"], "tactic": "norm_num"}}\n'
+        found, (search, proof), runs = self.small_case_with_lean(output, 0)
+        self.assertEqual(found, "exact fun h => absurd (@h (0)) (by norm_num)")
+        self.assertNotIn("LeanJanitor", proof, "the proof must not depend on the search")
+        self.assertIn("example : ¬(∀ n : ℕ, 0 < n) := by", proof)
+        self.assertNotIn("sorry", proof)
+        self.assertTrue(search.startswith("import Lean\nimport Mathlib\nimport A.B\n"), "imports come first")
+        self.assertLess(search.index("end LeanJanitor"), search.index("namespace N\n"))
+        self.assertEqual([run["outcome"] for run in runs], ["searched", "closed"])
+        refused, _, runs = self.small_case_with_lean(output, 1)
+        self.assertIsNone(refused, "a case that Lean does not confirm must not reject anything")
+        self.assertEqual([run["outcome"] for run in runs], ["searched", "failed"])
+
+    def test_no_small_case_and_garbled_output_refute_nothing(self) -> None:
+        for output in ('LEAN_JANITOR {"refuted": null}', "LEAN_JANITOR {broken", ""):
+            found, sources, _ = self.small_case_with_lean(output, 0)
+            self.assertIsNone(found)
+            self.assertEqual(len(sources), 1)
+
     def test_a_statement_the_baseline_cannot_state_is_not_called_inconclusive(self) -> None:
         """Field Note 24: such statements 'failed' every tactic without running one."""
         error = "probe.lean:4:29: error(lean.unknownIdentifier): Unknown identifier `LeanFrontier.Algebra.fresh`"

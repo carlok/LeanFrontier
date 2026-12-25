@@ -9,6 +9,7 @@
     "decide"
   ],
   "probe_timeout_seconds": 10,
+  "small_case_seconds": 20,
   "family_threshold": 3,
-  "notes": "Probes use only the pre-submission baseline and are bounded deterministically. family_threshold counts members already accepted in the corpus, not only those in one submission."
+  "notes": "Probes use only the pre-submission baseline and are bounded deterministically. small_case_seconds bounds the search for a small case that refutes a conjecture; 0 turns it off. family_threshold counts members already accepted in the corpus, not only those in one submission."
 }
