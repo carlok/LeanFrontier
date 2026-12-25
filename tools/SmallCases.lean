@@ -151,7 +151,9 @@ partial def search (cfg : Cfg) (ts : Array Tracked) (st : IO.Ref St) (ty : Expr)
         let why := s!"hypothesis not proved: {← ppExpr d}"
         st.modify (·.block args.size why)
     else if bi.isInstImplicit then
-      if let some i ← (try synthInstance? d catch _ => pure none) then
+      let found ← tryCatchRuntimeEx (withCurrHeartbeats <| withTheReader Core.Context
+          (fun c => { c with maxHeartbeats := cfg.heartbeats * 1000 }) (synthInstance? d)) (fun _ => pure none)
+      if let some i := found then
         search cfg ts st (b.instantiate1 i) (args.push (i, "inferInstance"))
       else
         let why := s!"no instance: {← ppExpr d}"
@@ -217,6 +219,8 @@ elab_rules : command
       | _ => acc
     for n in names.qsort Name.lt do
       unless isPrivateName n || env.isProjectionFn n do
-        let j ← Command.liftTermElabM (examine cfg n)
+        -- Every tactic call has its own limit, and the search has a time limit.
+        let j ← Command.liftTermElabM <| withTheReader Core.Context
+          (fun c => { c with maxHeartbeats := 0 }) (examine cfg n)
         logInfo m!"LEAN_JANITOR {j.compress}"
 end LeanJanitor
